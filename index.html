@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f4f4a">
+  <title>Vela</title>
+  <meta name="description" content="Vela is a small study log. It shows where your study time went this week and which subject needs you back.">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="wrap">
+    <header class="top">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 64 64" width="44" height="44">
+            <rect width="64" height="64" rx="16" fill="#1f4f4a"/>
+            <path d="M16 48 L32 14 L48 48" fill="none" stroke="#f4efe6" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M23.5 36h17" stroke="#c4562a" stroke-width="5" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <div>
+          <p class="eyebrow">Study log</p>
+          <h1>Vela</h1>
+        </div>
+      </div>
+      <p class="tagline">See where your study time goes, and which subject needs you back.</p>
+    </header>
+
+    <nav class="tabbar" aria-label="Sections">
+      <button type="button" class="active" data-view="log">Log</button>
+      <button type="button" data-view="history">History</button>
+    </nav>
+
+    <main id="main">
+      <section id="view-log" class="view active card">
+        <h2 id="form-title">Add a study session</h2>
+        <p class="lede">Date, subject, topic, minutes, and how sure you felt. Practice with made-up sessions. Do not type anyone's real private details.</p>
+        <form id="entry-form" novalidate>
+          <div id="form-errors" class="banner" role="alert" hidden></div>
+
+          <label class="field">
+            <span>Date</span>
+            <input id="date" name="date" type="date">
+            <p id="error-date" class="error"></p>
+          </label>
+
+          <label class="field">
+            <span>Subject</span>
+            <input id="subject" name="subject" type="text" maxlength="40" autocomplete="off" placeholder="Science">
+            <p id="error-subject" class="error"></p>
+          </label>
+
+          <label class="field">
+            <span>Topic</span>
+            <input id="topic" name="topic" type="text" maxlength="80" autocomplete="off" placeholder="Photosynthesis">
+            <p id="error-topic" class="error"></p>
+          </label>
+
+          <label class="field">
+            <span>Minutes studied</span>
+            <input id="minutes" name="minutes" type="text" inputmode="numeric" maxlength="5" placeholder="45" autocomplete="off">
+            <p id="error-minutes" class="error"></p>
+          </label>
+
+          <div class="field">
+            <span id="confidence-label">Confidence, 1 to 5</span>
+            <div class="confidence" role="radiogroup" aria-labelledby="confidence-label">
+              <button type="button" role="radio" data-confidence="1" aria-checked="false">1</button>
+              <button type="button" role="radio" data-confidence="2" aria-checked="false">2</button>
+              <button type="button" role="radio" data-confidence="3" aria-checked="false">3</button>
+              <button type="button" role="radio" data-confidence="4" aria-checked="false">4</button>
+              <button type="button" role="radio" data-confidence="5" aria-checked="false">5</button>
+            </div>
+            <p class="hint">1 means shaky. 5 means solid.</p>
+            <p id="error-confidence" class="error"></p>
+          </div>
+
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit" id="save-button">Add session</button>
+          </div>
+          <p id="form-status" class="success" role="status"></p>
+        </form>
+      </section>
+
+      <section id="view-history" class="view card">
+        <h2>History</h2>
+        <p class="lede" id="history-count">Newest sessions first.</p>
+        <div id="history-list"></div>
+      </section>
+    </main>
+    <p class="foot">Sessions stay in this browser only. There is no account and no server.</p>
+  </div>
+  <script src="js/stats.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
