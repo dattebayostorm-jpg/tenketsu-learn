@@ -9,6 +9,9 @@
 
   var stats = window.VelaStats;
   var store = window.VelaStore;
+  var i18n = window.VelaI18n;
+  var savedLang = store.readJSON(store.KEYS.lang, "en");
+  if (savedLang === "hi" || savedLang === "te") i18n.setLang(savedLang);
   var entries = loadEntries();
   var goalHours = loadGoal();
   var chart = null;
@@ -34,22 +37,13 @@
     try {
       store.writeJSON(store.KEYS.entries, entries);
     } catch (err) {
-      $("form-status").textContent = "Could not save. This browser's storage may be full.";
+      $("form-status").textContent = i18n.t("storageFull");
     }
   }
 
-  var messages = {
-    "date-blank": "Please choose a date.",
-    "date-real": "Please choose a real date.",
-    "date-future": "Please choose today or a past date.",
-    "subject-blank": "Please enter a subject.",
-    "subject-long": "Please use a shorter subject (40 letters or fewer).",
-    "topic-blank": "Please enter a topic.",
-    "topic-long": "Please use a shorter topic (80 letters or fewer).",
-    "minutes-blank": "Please enter how many minutes you studied.",
-    "minutes-invalid": "Please enter a valid number.",
-    "confidence-invalid": "Please choose a confidence from 1 to 5."
-  };
+  function message(code) {
+    return i18n.t(code);
+  }
 
   function $(id) {
     return document.getElementById(id);
@@ -66,7 +60,7 @@
   function formatWhen(iso) {
     var parts = iso.split("-");
     var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    return date.toLocaleDateString(i18n.dateLocale(), { day: "numeric", month: "short", year: "numeric" });
   }
 
   function showErrors(errors) {
@@ -75,8 +69,8 @@
     order.forEach(function (key) {
       var node = $("error-" + key);
       if (errors[key]) {
-        node.textContent = messages[errors[key]];
-        lines.push(messages[errors[key]]);
+        node.textContent = message(errors[key]);
+        lines.push(message(errors[key]));
       } else {
         node.textContent = "";
       }
@@ -108,7 +102,7 @@
   }
 
   function showLevelUp(level) {
-    $("level-up-num").textContent = "Level " + level;
+    $("level-up-num").textContent = i18n.t("levelName", { n: level });
     $("level-up").hidden = false;
   }
 
@@ -121,10 +115,10 @@
     var streak = stats.studyStreak(entries, now);
     var todayIso = stats.toISODate(now);
     var todayMins = stats.minutesOnDate(entries, todayIso);
-    $("streak-count").textContent = streak === 1 ? "1 day streak" : streak + " day streak";
-    var hint = "A day counts when you study at least " + stats.STREAK_MINUTES + " minutes.";
+    $("streak-count").textContent = streak === 1 ? i18n.t("streakOne") : i18n.t("streakMany", { n: streak });
+    var hint = i18n.t("streakRule", { min: stats.STREAK_MINUTES });
     if (streak > 0 && todayMins < stats.STREAK_MINUTES) {
-      hint += " Log " + stats.STREAK_MINUTES + " minutes today to keep it going.";
+      hint += i18n.t("streakKeep", { min: stats.STREAK_MINUTES });
     }
     $("streak-hint").textContent = hint;
     $("streak-dots").innerHTML = stats.dayMarks(entries, now).map(function (mark) {
@@ -134,8 +128,8 @@
     var xp = stats.totalXP(entries);
     var level = stats.levelFromXP(xp);
     var into = stats.xpIntoLevel(xp);
-    $("level-label").textContent = "Level " + level;
-    $("xp-label").textContent = into + " / " + stats.XP_PER_LEVEL + " XP toward level " + (level + 1) + ".";
+    $("level-label").textContent = i18n.t("levelName", { n: level });
+    $("xp-label").textContent = i18n.t("xpLine", { into: into, per: stats.XP_PER_LEVEL, next: level + 1 });
     $("xp-fill").style.width = into + "%";
 
     var target = stats.dailyTargetMinutes(goalHours);
@@ -145,28 +139,17 @@
       ring.style.strokeDashoffset = String(circumference);
       ring.setAttribute("stroke", "#b84e2a");
       $("daily-pct").textContent = todayMins + "m";
-      $("daily-caption").textContent = "Set a weekly goal. Today's ring splits that goal across 7 days.";
+      $("daily-caption").textContent = i18n.t("dailyNeedGoal");
     } else {
       var ratio = Math.min(1, todayMins / target);
       ring.style.strokeDashoffset = String(circumference * (1 - ratio));
       ring.setAttribute("stroke", todayMins >= target ? "#1f6b45" : "#b84e2a");
       $("daily-pct").textContent = Math.round((todayMins / target) * 100) + "%";
-      $("daily-caption").textContent = todayMins + " of " + target + " minutes today. The daily target is your weekly goal divided by 7.";
+      $("daily-caption").textContent = i18n.t("dailyLine", { done: todayMins, target: target });
     }
 
-    var badgeCopy = {
-      first: ["First log", "Log one session."],
-      streak3: ["Three-day run", "Study 15 minutes or more, 3 days in a row."],
-      streak7: ["Full week", "Keep that streak for 7 days."],
-      fivehours: ["Five-hour week", "Reach 5 hours inside this 7-day window."],
-      confident: ["Felt solid", "Log any session at confidence 5."],
-      goal: ["Goal met", "Reach your weekly hour goal."],
-      ten: ["Ten sessions", "Log 10 sessions."],
-      deep: ["Settled in", "Log a session of 25 minutes or more."]
-    };
     $("badge-grid").innerHTML = stats.badges(entries, goalHours, now).map(function (badge) {
-      var copy = badgeCopy[badge.id];
-      return '<article class="badge' + (badge.earned ? " is-earned" : "") + '"><h3>' + escapeHtml(copy[0]) + "</h3><p>" + escapeHtml(copy[1]) + "</p></article>";
+      return '<article class="badge' + (badge.earned ? " is-earned" : "") + '"><h3>' + escapeHtml(i18n.t("badge_" + badge.id + "_name")) + "</h3><p>" + escapeHtml(i18n.t("badge_" + badge.id + "_how")) + "</p></article>";
     }).join("");
   }
 
@@ -178,30 +161,24 @@
     var gap = stats.goalGap(stats.weekMinutes(entries, now), goalHours);
     var blocks = [];
     if (neglected) {
-      var dayWord = neglected.days === 1 ? "day" : "days";
-      blocks.push(
-        '<p class="alert alert-date">No ' + escapeHtml(neglected.subject) + " for " + neglected.days + " " + dayWord + " — time to revise!</p>"
-      );
+      var sentence = neglected.days === 1
+        ? i18n.t("alertDateOne", { subject: neglected.subject })
+        : i18n.t("alertDate", { subject: neglected.subject, days: neglected.days });
+      blocks.push('<p class="alert alert-date">' + escapeHtml(sentence) + "</p>");
     }
     if (gap) {
       blocks.push(
-        '<p class="alert alert-goal">You\'re ' + escapeHtml(durationPhrase(gap.shortMinutes)) + " short of this week's target.</p>"
+        '<p class="alert alert-goal">' + escapeHtml(i18n.t("alertGoal", { amount: durationPhrase(gap.shortMinutes) })) + "</p>"
       );
     }
     if (!blocks.length) {
-      blocks.push('<p class="alert alert-ok">No alerts right now.</p>');
+      blocks.push('<p class="alert alert-ok">' + escapeHtml(i18n.t("noAlerts")) + "</p>");
     }
     $("alerts").innerHTML = blocks.join("");
   }
 
   function durationPhrase(total) {
-    var hours = Math.floor(total / 60);
-    var minutes = total % 60;
-    var bits = [];
-    if (hours > 0) bits.push(hours + (hours === 1 ? " hour" : " hours"));
-    if (minutes > 0) bits.push(minutes + (minutes === 1 ? " minute" : " minutes"));
-    if (!bits.length) bits.push("0 minutes");
-    return bits.join(" ");
+    return i18n.duration(total);
   }
 
   function renderDashboard() {
@@ -210,8 +187,10 @@
     var weekRows = stats.entriesInWeek(entries, now);
     $("week-hours").textContent = durationPhrase(mins);
     $("week-sub").textContent = weekRows.length
-      ? mins + " minutes across " + weekRows.length + (weekRows.length === 1 ? " session." : " sessions.")
-      : "No sessions in this 7-day window yet.";
+      ? (weekRows.length === 1
+        ? i18n.t("weekSubOne", { mins: mins })
+        : i18n.t("weekSubMany", { mins: mins, count: weekRows.length }))
+      : i18n.t("weekNone");
 
     var bar = $("goal-bar");
     var prog = stats.progress(mins, goalHours);
@@ -219,14 +198,15 @@
       $("goal-fill").style.width = "0%";
       bar.setAttribute("aria-valuenow", "0");
       bar.classList.remove("is-over");
-      $("goal-caption").textContent = "Set a weekly goal in hours.";
+      $("goal-caption").textContent = i18n.t("goalEmpty");
     } else {
       var width = Math.min(100, Math.max(0, prog.percent));
       $("goal-fill").style.width = width + "%";
       bar.setAttribute("aria-valuenow", String(width));
       var reached = prog.weekMinutes >= prog.goalMinutes;
       bar.classList.toggle("is-over", reached);
-      $("goal-caption").textContent = durationPhrase(prog.weekMinutes) + " of " + durationPhrase(prog.goalMinutes) + (reached ? " — goal reached." : "");
+      var phrase = { done: durationPhrase(prog.weekMinutes), goal: durationPhrase(prog.goalMinutes) };
+      $("goal-caption").textContent = reached ? i18n.t("goalReached", phrase) : i18n.t("goalProgress", phrase);
     }
 
     var subjectRows = stats.subjectHours(weekRows);
@@ -238,13 +218,12 @@
     var weak = stats.weakestSubject(entries);
     if (!weak) {
       $("weak-name").textContent = "—";
-      $("weak-meta").textContent = "Log a session to see which subject needs the most care. This uses the lowest average confidence from every saved session.";
+      $("weak-meta").textContent = i18n.t("weakEmpty");
     } else {
       var average = Math.round(weak.average * 10) / 10;
       var averageText = Math.round(average * 10) % 10 === 0 ? String(Math.round(average)) : average.toFixed(1);
       $("weak-name").textContent = weak.subject;
-      $("weak-meta").textContent = "Lowest average confidence: " + averageText + " out of 5, from every saved session."
-        + (weak.onlyOne ? " Only one subject so far — log another to compare." : "");
+      $("weak-meta").textContent = i18n.t("weakMeta", { avg: averageText }) + (weak.onlyOne ? i18n.t("weakOnly") : "");
     }
   }
 
@@ -258,9 +237,7 @@
       }
       box.hidden = true;
       empty.hidden = false;
-      empty.textContent = rows.length
-        ? "The chart library did not load. The subject totals are listed below."
-        : "Log a session this week to see the chart.";
+      empty.textContent = rows.length ? i18n.t("chartMissing") : i18n.t("chartEmpty");
       return;
     }
     empty.hidden = true;
@@ -292,7 +269,7 @@
           }
         },
         scales: {
-          y: { beginAtZero: true, title: { display: true, text: "Hours" } },
+          y: { beginAtZero: true, title: { display: true, text: i18n.t("hoursAxis") } },
           x: { grid: { display: false } }
         }
       }
@@ -302,7 +279,7 @@
   function renderSubjectOptions() {
     var select = $("filter-subject");
     var options = stats.subjectOptions(entries);
-    var html = '<option value="all">All subjects</option>';
+    var html = '<option value="all">' + escapeHtml(i18n.t("filterAll")) + "</option>";
     options.forEach(function (option) {
       html += '<option value="' + escapeHtml(option.value) + '">' + escapeHtml(option.label) + "</option>";
     });
@@ -321,30 +298,32 @@
   function renderHistory() {
     var list = $("history-list");
     var rangeBackwards = filter.from && filter.to && filter.from > filter.to;
-    $("filter-error").textContent = rangeBackwards ? "The start date is after the end date." : "";
+    $("filter-error").textContent = rangeBackwards ? i18n.t("rangeError") : "";
     var sorted = rangeBackwards ? [] : matchingEntries();
     if (!entries.length) {
-      $("history-count").textContent = "No sessions yet. Add one and it will show up here.";
-    } else if (rangeBackwards) {
-      $("history-count").textContent = "No sessions match these filters.";
-    } else if (sorted.length === entries.length) {
-      $("history-count").textContent = sorted.length + (sorted.length === 1 ? " session, newest first." : " sessions, newest first.");
+      $("history-count").textContent = i18n.t("historyEmpty");
+    } else if (sorted.length === entries.length && !rangeBackwards) {
+      $("history-count").textContent = sorted.length === 1 ? i18n.t("historyNewestOne") : i18n.t("historyNewestMany", { n: sorted.length });
     } else {
-      $("history-count").textContent = sorted.length + " of " + entries.length + " sessions match.";
+      $("history-count").textContent = i18n.t("historyMatch", { shown: sorted.length, total: entries.length });
     }
     if (!sorted.length) {
       list.innerHTML = "";
       return;
     }
     list.innerHTML = sorted.map(function (entry) {
-      var deleteLabel = pendingDeleteId === entry.id ? "Tap again to delete" : "Delete";
+      var deleteLabel = pendingDeleteId === entry.id ? i18n.t("deleteConfirm") : i18n.t("delete");
       return (
         '<article class="entry">' +
           '<div class="entry-top"><h3>' + escapeHtml(entry.subject) + " · " + escapeHtml(entry.topic) + "</h3></div>" +
-          '<p class="meta">' + escapeHtml(formatWhen(entry.date)) + " · " + entry.minutes + " min · confidence " + entry.confidence + "</p>" +
+          '<p class="meta">' + escapeHtml(i18n.t("sessionMeta", {
+            when: formatWhen(entry.date),
+            minutes: entry.minutes,
+            confidence: entry.confidence
+          })) + "</p>" +
           '<div class="entry-actions">' +
-            '<button type="button" class="btn btn-small btn-ghost" data-action="edit" data-id="' + escapeHtml(entry.id) + '">Edit</button>' +
-            '<button type="button" class="btn btn-small btn-danger" data-action="delete" data-id="' + escapeHtml(entry.id) + '">' + deleteLabel + "</button>" +
+            '<button type="button" class="btn btn-small btn-ghost" data-action="edit" data-id="' + escapeHtml(entry.id) + '">' + escapeHtml(i18n.t("edit")) + "</button>" +
+            '<button type="button" class="btn btn-small btn-danger" data-action="delete" data-id="' + escapeHtml(entry.id) + '">' + escapeHtml(deleteLabel) + "</button>" +
           "</div>" +
         "</article>"
       );
@@ -361,8 +340,8 @@
   }
 
   function setEditMode(on) {
-    $("form-title").textContent = on ? "Edit this session" : "Add a study session";
-    $("save-button").textContent = on ? "Save changes" : "Add session";
+    $("form-title").textContent = on ? i18n.t("editTitle") : i18n.t("logTitle");
+    $("save-button").textContent = on ? i18n.t("saveChanges") : i18n.t("addSession");
     $("cancel-edit").hidden = !on;
   }
 
@@ -434,7 +413,7 @@
       });
       cancelEdit();
       persist();
-      $("form-status").textContent = "Saved. Totals update straight away.";
+      $("form-status").textContent = i18n.t("savedStatus");
     } else {
       entries.push({
         id: "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
@@ -447,7 +426,7 @@
       });
       resetForm();
       persist();
-      $("form-status").textContent = "Added. It is at the top of History, and it stays after a refresh.";
+      $("form-status").textContent = i18n.t("addedStatus");
     }
     if (levelNow() > levelBefore) showLevelUp(levelNow());
     renderAll();
@@ -486,13 +465,8 @@
   $("goal-form").addEventListener("submit", function (event) {
     event.preventDefault();
     var result = stats.validateGoal($("goal-hours").value);
-    var goalMessages = {
-      "goal-blank": "Please enter how many hours you want to study this week.",
-      "goal-invalid": "Please enter a valid number.",
-      "goal-big": "Please choose a goal of 60 hours or less."
-    };
     if (!result.ok) {
-      $("goal-error").textContent = goalMessages[result.code];
+      $("goal-error").textContent = i18n.t(result.code);
       return;
     }
     goalHours = result.hours;
@@ -500,7 +474,7 @@
     try {
       store.writeJSON(store.KEYS.goal, goalHours);
     } catch (err) {
-      $("goal-error").textContent = "Could not save the goal.";
+      $("goal-error").textContent = i18n.t("goalSaveFail");
       return;
     }
     $("goal-hours").value = String(goalHours);
@@ -571,9 +545,7 @@
     persist();
     if (levelNow() > levelBefore) showLevelUp(levelNow());
     renderAll();
-    $("sample-status").textContent = added
-      ? "Sample week added. These sessions are made up."
-      : "The sample week is already in the list.";
+    $("sample-status").textContent = added ? i18n.t("practiceAdded") : i18n.t("practiceExists");
   });
 
   var clearArmed = false;
@@ -581,11 +553,11 @@
   $("clear-data").addEventListener("click", function () {
     if (!clearArmed) {
       clearArmed = true;
-      $("clear-data").textContent = "Tap again to clear";
+      $("clear-data").textContent = i18n.t("practiceConfirm");
       clearTimeout(clearTimer);
       clearTimer = setTimeout(function () {
         clearArmed = false;
-        $("clear-data").textContent = "Clear everything";
+        $("clear-data").textContent = i18n.t("practiceClear");
       }, 4000);
       return;
     }
@@ -607,8 +579,8 @@
     $("filter-search").value = "";
     $("filter-from").value = "";
     $("filter-to").value = "";
-    $("clear-data").textContent = "Clear everything";
-    $("sample-status").textContent = "Cleared. Nothing is saved in this browser now.";
+    $("clear-data").textContent = i18n.t("practiceClear");
+    $("sample-status").textContent = i18n.t("practiceCleared");
     saveTimer();
     renderTimer();
     renderAll();
@@ -647,7 +619,7 @@
     try {
       store.writeJSON(store.KEYS.timer, timer);
     } catch (err) {
-      $("timer-status").textContent = "Could not save the timer.";
+      $("timer-status").textContent = i18n.t("timerSaveFail");
     }
   }
 
@@ -670,9 +642,9 @@
     var left = currentRemaining();
     $("timer-digits").textContent = formatClock(left);
     var toggle = $("timer-toggle");
-    if (timer.status === "running") toggle.textContent = "Pause";
-    else if (timer.status === "paused") toggle.textContent = "Resume";
-    else toggle.textContent = "Start";
+    if (timer.status === "running") toggle.textContent = i18n.t("timerPause");
+    else if (timer.status === "paused") toggle.textContent = i18n.t("timerResume");
+    else toggle.textContent = i18n.t("timerStart");
     var locked = timer.status !== "idle";
     $("timer-subject").disabled = locked;
     $("timer-topic").disabled = locked;
@@ -706,7 +678,7 @@
     if (levelNow() > levelBefore) showLevelUp(levelNow());
     renderAll();
     renderTimer();
-    $("timer-status").textContent = "Logged " + minutes + " minutes of " + subject + ".";
+    $("timer-status").textContent = i18n.t("timerLogged", { minutes: minutes, subject: subject });
   }
 
   function startTimer() {
@@ -719,9 +691,9 @@
     }, new Date());
     if (!result.ok) {
       var bits = [];
-      if (result.errors.subject) bits.push(messages[result.errors.subject]);
-      if (result.errors.topic) bits.push(messages[result.errors.topic]);
-      if (result.errors.confidence) bits.push(messages[result.errors.confidence]);
+      if (result.errors.subject) bits.push(message(result.errors.subject));
+      if (result.errors.topic) bits.push(message(result.errors.topic));
+      if (result.errors.confidence) bits.push(message(result.errors.confidence));
       $("timer-error").textContent = bits.join(" ");
       return;
     }
@@ -735,7 +707,7 @@
     timer.remainingSec = 25 * 60;
     timer.endsAt = Date.now() + timer.remainingSec * 1000;
     saveTimer();
-    $("timer-status").textContent = "Started. Stay with one topic until it logs itself.";
+    $("timer-status").textContent = i18n.t("timerStarted");
     renderTimer();
   }
 
@@ -767,12 +739,12 @@
 
   $("timer-end").addEventListener("click", function () {
     if (timer.status === "idle") {
-      $("timer-status").textContent = "Start the timer before logging it.";
+      $("timer-status").textContent = i18n.t("timerNeedStart");
       return;
     }
     var spent = timer.lengthSec - currentRemaining();
     if (spent < 1) {
-      $("timer-status").textContent = "Let it run for a few seconds before logging.";
+      $("timer-status").textContent = i18n.t("timerTooSoon");
       return;
     }
     var minutes = Math.max(1, Math.ceil(spent / 60));
@@ -790,10 +762,38 @@
     timer.topic = topic;
     timer.confidence = confidenceValue;
     saveTimer();
-    $("timer-status").textContent = "Reset. Nothing was logged.";
+    $("timer-status").textContent = i18n.t("timerResetNote");
     $("timer-error").textContent = "";
     renderTimer();
   });
+
+  function applyStaticCopy() {
+    var code = i18n.current();
+    document.documentElement.lang = code;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function (node) {
+      node.textContent = i18n.t(node.getAttribute("data-i18n"));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-i18n-placeholder]"), function (node) {
+      node.setAttribute("placeholder", i18n.t(node.getAttribute("data-i18n-placeholder")));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-lang]"), function (button) {
+      button.setAttribute("aria-pressed", String(button.getAttribute("data-lang") === code));
+    });
+  }
+
+  document.querySelector(".langs").addEventListener("click", function (event) {
+    var button = event.target.closest("[data-lang]");
+    if (!button) return;
+    i18n.setLang(button.getAttribute("data-lang"));
+    try { store.writeJSON(store.KEYS.lang, i18n.current()); } catch (err) { /* keep the choice for this visit */ }
+    clearArmed = false;
+    applyStaticCopy();
+    setEditMode(!!editingId);
+    renderAll();
+    renderTimer();
+  });
+
+  applyStaticCopy();
 
   if (timer.status === "running" && currentRemaining() <= 0) {
     finishTimer(Math.round(timer.lengthSec / 60));

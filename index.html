@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
   <div class="wrap">
     <header class="top">
       <div class="brand">
@@ -26,28 +26,33 @@
           </svg>
         </span>
         <div>
-          <p class="eyebrow">Study log</p>
+          <p class="eyebrow" data-i18n="eyebrow">Study log</p>
           <h1>Vela</h1>
         </div>
       </div>
-      <p class="tagline">See where your study time goes, and which subject needs you back.</p>
-      <button type="button" class="btn btn-small btn-ghost" id="install" hidden>Install Vela</button>
+      <div class="langs" role="group" aria-label="Language">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="hi" aria-pressed="false">हि</button>
+        <button type="button" data-lang="te" aria-pressed="false">తె</button>
+      </div>
+      <p class="tagline" data-i18n="tagline">See where your study time goes, and which subject needs you back.</p>
+      <button type="button" class="btn btn-small btn-ghost" id="install" data-i18n="install" hidden>Install Vela</button>
     </header>
-    <p id="offline" class="offline" hidden>You are offline. Sessions you add still save on this phone.</p>
+    <p id="offline" class="offline" data-i18n="offline" hidden>You are offline. Sessions you add still save on this phone.</p>
 
     <nav class="tabbar" aria-label="Sections">
-      <button type="button" class="active" data-view="home">Home</button>
-      <button type="button" data-view="log">Log</button>
-      <button type="button" data-view="history">History</button>
-      <button type="button" data-view="focus">Focus</button>
+      <button type="button" class="active" data-view="home" data-i18n="navHome">Home</button>
+      <button type="button" data-view="log" data-i18n="navLog">Log</button>
+      <button type="button" data-view="history" data-i18n="navHistory">History</button>
+      <button type="button" data-view="focus" data-i18n="navFocus">Focus</button>
     </nav>
 
     <main id="main">
       <section id="view-home" class="view active">
         <div id="alerts" class="alerts" aria-live="polite"></div>
         <article class="card">
-          <p class="kicker">This week</p>
-          <p class="hint">Today and the 6 days before it.</p>
+          <p class="kicker" data-i18n="weekKicker">This week</p>
+          <p class="hint" data-i18n="weekHint">Today and the 6 days before it.</p>
           <p class="week-number" id="week-hours">0 minutes</p>
           <p class="meta" id="week-sub">No sessions in this window yet.</p>
           <div id="goal-bar" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="goal-caption">
@@ -56,17 +61,17 @@
           <p id="goal-caption">Set a weekly goal in hours.</p>
           <form id="goal-form" class="goal-row" novalidate>
             <label class="grow">
-              Weekly goal (hours)
+              <span data-i18n="goalLabel">Weekly goal (hours)</span>
               <input id="goal-hours" type="text" inputmode="decimal" placeholder="10" autocomplete="off">
             </label>
-            <button class="btn btn-primary" type="submit">Save goal</button>
+            <button class="btn btn-primary" type="submit" data-i18n="goalSave">Save goal</button>
             <p id="goal-error" class="error"></p>
           </form>
         </article>
         <div class="stat-grid">
           <article class="card">
-            <h2>Hours per subject</h2>
-            <p class="hint">This week only, so the bars match the total above.</p>
+            <h2 data-i18n="chartTitle">Hours per subject</h2>
+            <p class="hint" data-i18n="chartHint">This week only, so the bars match the total above.</p>
             <p id="chart-empty" class="lede">Log a session this week to see the chart.</p>
             <div class="chart-box" id="chart-box" hidden>
               <canvas id="subject-chart" aria-label="Hours per subject this week"></canvas>
@@ -74,27 +79,27 @@
             <p id="subject-summary" class="meta"></p>
           </article>
           <article class="card">
-            <p class="kicker">Weakest subject</p>
+            <p class="kicker" data-i18n="weakKicker">Weakest subject</p>
             <h2 id="weak-name">—</h2>
             <p id="weak-meta" class="lede">Log a session to see which subject needs the most care. This uses the lowest average confidence from every saved session.</p>
           </article>
         </div>
         <div class="trio">
           <article class="card">
-            <p class="kicker">Streak</p>
+            <p class="kicker" data-i18n="streakKicker">Streak</p>
             <h2 id="streak-count">0 day streak</h2>
             <p class="hint" id="streak-hint">A day counts when you study at least 15 minutes.</p>
             <div class="dots" id="streak-dots" aria-hidden="true"></div>
           </article>
           <article class="card">
-            <p class="kicker">Level</p>
+            <p class="kicker" data-i18n="levelKicker">Level</p>
             <h2 id="level-label">Level 1</h2>
             <p class="meta" id="xp-label">0 / 100 XP toward the next level.</p>
-            <p class="hint">1 minute studied = 1 XP. Every 100 XP is a new level.</p>
+            <p class="hint" data-i18n="xpRule">1 minute studied = 1 XP. Every 100 XP is a new level.</p>
             <div class="bar" aria-hidden="true"><div id="xp-fill" class="bar-fill"></div></div>
           </article>
           <article class="card">
-            <p class="kicker">Today</p>
+            <p class="kicker" data-i18n="todayKicker">Today</p>
             <div class="ring-wrap">
               <svg viewBox="0 0 120 120" aria-hidden="true">
                 <circle cx="60" cy="60" r="52" fill="none" stroke="#e7dccb" stroke-width="10"></circle>
@@ -102,59 +107,59 @@
               </svg>
               <div class="ring-label">
                 <strong id="daily-pct">0%</strong>
-                <span>today</span>
+                <span data-i18n="todayWord">today</span>
               </div>
             </div>
             <p class="hint" id="daily-caption">Set a weekly goal to shape today's ring.</p>
           </article>
         </div>
         <article class="card">
-          <h2>Badges</h2>
+          <h2 data-i18n="badgesTitle">Badges</h2>
           <div class="badge-grid" id="badge-grid"></div>
         </article>
         <article class="card">
-          <h2>Practice data</h2>
-          <p class="lede">Loads a made-up week so the chart and alerts have something to show. Do not enter anyone's real study details.</p>
+          <h2 data-i18n="practiceTitle">Practice data</h2>
+          <p class="lede" data-i18n="practiceIntro">Loads a made-up week so the chart and alerts have something to show. Do not enter anyone's real study details.</p>
           <div class="form-actions">
-            <button type="button" class="btn btn-ghost" id="load-sample">Load a sample week</button>
-            <button type="button" class="btn btn-danger" id="clear-data">Clear everything</button>
+            <button type="button" class="btn btn-ghost" id="load-sample" data-i18n="practiceLoad">Load a sample week</button>
+            <button type="button" class="btn btn-danger" id="clear-data" data-i18n="practiceClear">Clear everything</button>
           </div>
           <p id="sample-status" class="success" role="status"></p>
         </article>
       </section>
 
       <section id="view-log" class="view card">
-        <h2 id="form-title">Add a study session</h2>
-        <p class="lede">Date, subject, topic, minutes, and how sure you felt. Practice with made-up sessions. Do not type anyone's real private details.</p>
+        <h2 id="form-title" data-i18n="logTitle">Add a study session</h2>
+        <p class="lede" data-i18n="logIntro">Date, subject, topic, minutes, and how sure you felt. Practice with made-up sessions. Do not type anyone's real private details.</p>
         <form id="entry-form" novalidate>
           <div id="form-errors" class="banner" role="alert" hidden></div>
 
           <label class="field">
-            <span>Date</span>
+            <span data-i18n="labelDate">Date</span>
             <input id="date" name="date" type="date">
             <p id="error-date" class="error"></p>
           </label>
 
           <label class="field">
-            <span>Subject</span>
+            <span data-i18n="labelSubject">Subject</span>
             <input id="subject" name="subject" type="text" maxlength="40" autocomplete="off" placeholder="Science">
             <p id="error-subject" class="error"></p>
           </label>
 
           <label class="field">
-            <span>Topic</span>
+            <span data-i18n="labelTopic">Topic</span>
             <input id="topic" name="topic" type="text" maxlength="80" autocomplete="off" placeholder="Photosynthesis">
             <p id="error-topic" class="error"></p>
           </label>
 
           <label class="field">
-            <span>Minutes studied</span>
+            <span data-i18n="labelMinutes">Minutes studied</span>
             <input id="minutes" name="minutes" type="text" inputmode="numeric" maxlength="5" placeholder="45" autocomplete="off">
             <p id="error-minutes" class="error"></p>
           </label>
 
           <div class="field">
-            <span id="confidence-label">Confidence, 1 to 5</span>
+            <span id="confidence-label" data-i18n="labelConfidence">Confidence, 1 to 5</span>
             <div class="confidence" role="radiogroup" aria-labelledby="confidence-label">
               <button type="button" role="radio" data-confidence="1" aria-checked="false">1</button>
               <button type="button" role="radio" data-confidence="2" aria-checked="false">2</button>
@@ -162,64 +167,64 @@
               <button type="button" role="radio" data-confidence="4" aria-checked="false">4</button>
               <button type="button" role="radio" data-confidence="5" aria-checked="false">5</button>
             </div>
-            <p class="hint">1 means shaky. 5 means solid.</p>
+            <p class="hint" data-i18n="confidenceHint">1 means shaky. 5 means solid.</p>
             <p id="error-confidence" class="error"></p>
           </div>
 
           <div class="form-actions">
-            <button class="btn btn-primary" type="submit" id="save-button">Add session</button>
-            <button class="btn btn-ghost" type="button" id="cancel-edit" hidden>Cancel</button>
+            <button class="btn btn-primary" type="submit" id="save-button" data-i18n="addSession">Add session</button>
+            <button class="btn btn-ghost" type="button" id="cancel-edit" data-i18n="cancel" hidden>Cancel</button>
           </div>
           <p id="form-status" class="success" role="status"></p>
         </form>
       </section>
 
       <section id="view-history" class="view card">
-        <h2>History</h2>
-        <p class="lede">Newest first. Filters only change this list. Totals use every saved session.</p>
+        <h2 data-i18n="historyTitle">History</h2>
+        <p class="lede" data-i18n="historyIntro">Newest first. Filters only change this list. Totals use every saved session.</p>
         <div class="filters">
           <div class="filter-grid">
             <label class="field">
-              <span>Subject</span>
+              <span data-i18n="filterSubject">Subject</span>
               <select id="filter-subject">
                 <option value="all">All subjects</option>
               </select>
             </label>
             <label class="field">
-              <span>Search</span>
-              <input id="filter-search" type="search" placeholder="Topic or subject" autocomplete="off">
+              <span data-i18n="filterSearch">Search</span>
+              <input id="filter-search" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Topic or subject" autocomplete="off">
             </label>
             <label class="field">
-              <span>From</span>
+              <span data-i18n="filterFrom">From</span>
               <input id="filter-from" type="date">
             </label>
             <label class="field">
-              <span>To</span>
+              <span data-i18n="filterTo">To</span>
               <input id="filter-to" type="date">
             </label>
           </div>
           <p id="filter-error" class="error"></p>
-          <button type="button" class="btn btn-small btn-ghost" id="clear-filters">Clear filters</button>
+          <button type="button" class="btn btn-small btn-ghost" id="clear-filters" data-i18n="clearFilters">Clear filters</button>
         </div>
         <p class="meta" id="history-count">Newest sessions first.</p>
         <div id="history-list"></div>
       </section>
 
       <section id="view-focus" class="view card">
-        <h2>Focus timer</h2>
-        <p class="lede">A 25-minute block. When it finishes, Vela logs the session for you. If you end early, it logs the minutes you actually used.</p>
+        <h2 data-i18n="timerTitle">Focus timer</h2>
+        <p class="lede" data-i18n="timerIntro">A 25-minute block. When it finishes, Vela logs the session for you. If you end early, it logs the minutes you actually used.</p>
         <p class="timer-digits" id="timer-digits">25:00</p>
         <p id="timer-error" class="error"></p>
         <label class="field">
-          <span>Subject</span>
+          <span data-i18n="labelSubject">Subject</span>
           <input id="timer-subject" type="text" maxlength="40" autocomplete="off" placeholder="Science">
         </label>
         <label class="field">
-          <span>Topic</span>
+          <span data-i18n="labelTopic">Topic</span>
           <input id="timer-topic" type="text" maxlength="80" autocomplete="off" placeholder="One small topic">
         </label>
         <div class="field">
-          <span id="timer-confidence-label">Confidence, 1 to 5</span>
+          <span id="timer-confidence-label" data-i18n="labelConfidence">Confidence, 1 to 5</span>
           <div class="confidence" id="timer-confidence" role="radiogroup" aria-labelledby="timer-confidence-label">
             <button type="button" role="radio" data-timer-confidence="1" aria-checked="false">1</button>
             <button type="button" role="radio" data-timer-confidence="2" aria-checked="false">2</button>
@@ -230,23 +235,24 @@
         </div>
         <div class="form-actions">
           <button type="button" class="btn btn-primary" id="timer-toggle">Start</button>
-          <button type="button" class="btn btn-ghost" id="timer-end">End and log</button>
-          <button type="button" class="btn btn-ghost" id="timer-reset">Reset</button>
+          <button type="button" class="btn btn-ghost" id="timer-end" data-i18n="timerEnd">End and log</button>
+          <button type="button" class="btn btn-ghost" id="timer-reset" data-i18n="timerReset">Reset</button>
         </div>
         <p id="timer-status" class="success" role="status"></p>
       </section>
     </main>
-    <p class="foot">Sessions stay in this browser only. There is no account and no server.</p>
+    <p class="foot" data-i18n="foot">Sessions stay in this browser only. There is no account and no server.</p>
   </div>
   <div id="level-up" class="level-up" hidden>
     <div class="level-card" role="status">
-      <p class="kicker">Level up</p>
+      <p class="kicker" data-i18n="levelUpKicker">Level up</p>
       <strong id="level-up-num">Level 2</strong>
-      <p>Every 100 minutes you log is a new level.</p>
-      <button type="button" class="btn btn-primary" id="level-up-close">Nice</button>
+      <p data-i18n="levelUpBody">Every 100 minutes you log is a new level.</p>
+      <button type="button" class="btn btn-primary" id="level-up-close" data-i18n="levelUpClose">Nice</button>
     </div>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/stats.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/app.js"></script>

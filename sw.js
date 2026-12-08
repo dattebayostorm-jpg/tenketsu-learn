@@ -4,13 +4,14 @@
    Change CACHE when you ship new files so phones drop the old copy.
 */
 
-var CACHE = "vela-static-v3";
+var CACHE = "vela-static-v4";
 var LOCAL = [
   "./",
   "./index.html",
   "./css/styles.css",
   "./js/stats.js",
   "./js/storage.js",
+  "./js/i18n.js",
   "./js/app.js",
   "./manifest.webmanifest",
   "./icons/favicon.svg",
