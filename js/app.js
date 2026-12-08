@@ -553,6 +553,67 @@
     $("level-up").hidden = true;
   });
 
+  $("load-sample").addEventListener("click", function () {
+    var levelBefore = levelNow();
+    var known = {};
+    entries.forEach(function (entry) { known[entry.id] = true; });
+    var added = 0;
+    stats.sampleEntries(new Date()).forEach(function (entry) {
+      if (known[entry.id]) return;
+      entries.push(entry);
+      added += 1;
+    });
+    if (goalHours === null) {
+      goalHours = 10;
+      try { store.writeJSON(store.KEYS.goal, goalHours); } catch (err) { /* the sessions still save */ }
+      $("goal-hours").value = "10";
+    }
+    persist();
+    if (levelNow() > levelBefore) showLevelUp(levelNow());
+    renderAll();
+    $("sample-status").textContent = added
+      ? "Sample week added. These sessions are made up."
+      : "The sample week is already in the list.";
+  });
+
+  var clearArmed = false;
+  var clearTimer = null;
+  $("clear-data").addEventListener("click", function () {
+    if (!clearArmed) {
+      clearArmed = true;
+      $("clear-data").textContent = "Tap again to clear";
+      clearTimeout(clearTimer);
+      clearTimer = setTimeout(function () {
+        clearArmed = false;
+        $("clear-data").textContent = "Clear everything";
+      }, 4000);
+      return;
+    }
+    clearArmed = false;
+    clearTimeout(clearTimer);
+    entries = [];
+    goalHours = null;
+    filter = { subject: "all", from: "", to: "", q: "" };
+    pendingDeleteId = null;
+    if (editingId) cancelEdit();
+    timer = defaultTimer();
+    try {
+      localStorage.removeItem(store.KEYS.entries);
+      localStorage.removeItem(store.KEYS.goal);
+      localStorage.removeItem(store.KEYS.timer);
+    } catch (err) { /* already empty */ }
+    $("goal-hours").value = "";
+    $("goal-error").textContent = "";
+    $("filter-search").value = "";
+    $("filter-from").value = "";
+    $("filter-to").value = "";
+    $("clear-data").textContent = "Clear everything";
+    $("sample-status").textContent = "Cleared. Nothing is saved in this browser now.";
+    saveTimer();
+    renderTimer();
+    renderAll();
+  });
+
   // The focus timer uses the same save path as the form, so totals update when it logs.
   function defaultTimer() {
     return {
