@@ -33,6 +33,7 @@
       <button type="button" class="active" data-view="home">Home</button>
       <button type="button" data-view="log">Log</button>
       <button type="button" data-view="history">History</button>
+      <button type="button" data-view="focus">Focus</button>
     </nav>
 
     <main id="main">
@@ -187,6 +188,37 @@
         </div>
         <p class="meta" id="history-count">Newest sessions first.</p>
         <div id="history-list"></div>
+      </section>
+
+      <section id="view-focus" class="view card">
+        <h2>Focus timer</h2>
+        <p class="lede">A 25-minute block. When it finishes, Vela logs the session for you. If you end early, it logs the minutes you actually used.</p>
+        <p class="timer-digits" id="timer-digits">25:00</p>
+        <p id="timer-error" class="error"></p>
+        <label class="field">
+          <span>Subject</span>
+          <input id="timer-subject" type="text" maxlength="40" autocomplete="off" placeholder="Science">
+        </label>
+        <label class="field">
+          <span>Topic</span>
+          <input id="timer-topic" type="text" maxlength="80" autocomplete="off" placeholder="One small topic">
+        </label>
+        <div class="field">
+          <span id="timer-confidence-label">Confidence, 1 to 5</span>
+          <div class="confidence" id="timer-confidence" role="radiogroup" aria-labelledby="timer-confidence-label">
+            <button type="button" role="radio" data-timer-confidence="1" aria-checked="false">1</button>
+            <button type="button" role="radio" data-timer-confidence="2" aria-checked="false">2</button>
+            <button type="button" role="radio" data-timer-confidence="3" aria-checked="false">3</button>
+            <button type="button" role="radio" data-timer-confidence="4" aria-checked="false">4</button>
+            <button type="button" role="radio" data-timer-confidence="5" aria-checked="false">5</button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-primary" id="timer-toggle">Start</button>
+          <button type="button" class="btn btn-ghost" id="timer-end">End and log</button>
+          <button type="button" class="btn btn-ghost" id="timer-reset">Reset</button>
+        </div>
+        <p id="timer-status" class="success" role="status"></p>
       </section>
     </main>
     <p class="foot">Sessions stay in this browser only. There is no account and no server.</p>

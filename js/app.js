@@ -12,6 +12,7 @@
   var entries = loadEntries();
   var goalHours = loadGoal();
   var chart = null;
+  var timer = loadTimer();
   var confidence = null;
   var editingId = null;
   var pendingDeleteId = null;
@@ -551,6 +552,202 @@
   $("level-up-close").addEventListener("click", function () {
     $("level-up").hidden = true;
   });
+
+  // The focus timer uses the same save path as the form, so totals update when it logs.
+  function defaultTimer() {
+    return {
+      status: "idle",
+      lengthSec: 25 * 60,
+      remainingSec: 25 * 60,
+      endsAt: null,
+      subject: "",
+      topic: "",
+      confidence: null,
+      logged: false
+    };
+  }
+
+  function loadTimer() {
+    var saved = store.readJSON(store.KEYS.timer, null);
+    if (!saved || ["idle", "running", "paused"].indexOf(saved.status) === -1) return defaultTimer();
+    return {
+      status: saved.status,
+      lengthSec: saved.lengthSec || 25 * 60,
+      remainingSec: typeof saved.remainingSec === "number" ? saved.remainingSec : 25 * 60,
+      endsAt: typeof saved.endsAt === "number" ? saved.endsAt : null,
+      subject: typeof saved.subject === "string" ? saved.subject : "",
+      topic: typeof saved.topic === "string" ? saved.topic : "",
+      confidence: saved.confidence >= 1 && saved.confidence <= 5 ? saved.confidence : null,
+      logged: !!saved.logged
+    };
+  }
+
+  function saveTimer() {
+    try {
+      store.writeJSON(store.KEYS.timer, timer);
+    } catch (err) {
+      $("timer-status").textContent = "Could not save the timer.";
+    }
+  }
+
+  function formatClock(totalSeconds) {
+    var minutes = Math.floor(totalSeconds / 60);
+    var seconds = totalSeconds % 60;
+    var mm = minutes < 10 ? "0" + minutes : String(minutes);
+    var ss = seconds < 10 ? "0" + seconds : String(seconds);
+    return mm + ":" + ss;
+  }
+
+  function currentRemaining() {
+    if (timer.status === "running" && timer.endsAt) {
+      return Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
+    }
+    return timer.remainingSec;
+  }
+
+  function renderTimer() {
+    var left = currentRemaining();
+    $("timer-digits").textContent = formatClock(left);
+    var toggle = $("timer-toggle");
+    if (timer.status === "running") toggle.textContent = "Pause";
+    else if (timer.status === "paused") toggle.textContent = "Resume";
+    else toggle.textContent = "Start";
+    var locked = timer.status !== "idle";
+    $("timer-subject").disabled = locked;
+    $("timer-topic").disabled = locked;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-timer-confidence]"), function (button) {
+      button.disabled = locked;
+      button.setAttribute("aria-checked", String(Number(button.getAttribute("data-timer-confidence")) === timer.confidence));
+    });
+    if (!$("timer-subject").value) $("timer-subject").value = timer.subject;
+    if (!$("timer-topic").value) $("timer-topic").value = timer.topic;
+  }
+
+  function finishTimer(minutes) {
+    var subject = timer.subject;
+    var levelBefore = levelNow();
+    timer.status = "idle";
+    timer.remainingSec = 25 * 60;
+    timer.lengthSec = 25 * 60;
+    timer.endsAt = null;
+    timer.logged = true;
+    saveTimer();
+    entries.push({
+      id: "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+      date: stats.toISODate(new Date()),
+      subject: subject,
+      topic: timer.topic,
+      minutes: minutes,
+      confidence: timer.confidence,
+      createdAt: Date.now()
+    });
+    persist();
+    if (levelNow() > levelBefore) showLevelUp(levelNow());
+    renderAll();
+    renderTimer();
+    $("timer-status").textContent = "Logged " + minutes + " minutes of " + subject + ".";
+  }
+
+  function startTimer() {
+    var result = stats.validateEntryFields({
+      date: stats.toISODate(new Date()),
+      subject: $("timer-subject").value,
+      topic: $("timer-topic").value,
+      minutes: "25",
+      confidence: timer.confidence
+    }, new Date());
+    if (!result.ok) {
+      var bits = [];
+      if (result.errors.subject) bits.push(messages[result.errors.subject]);
+      if (result.errors.topic) bits.push(messages[result.errors.topic]);
+      if (result.errors.confidence) bits.push(messages[result.errors.confidence]);
+      $("timer-error").textContent = bits.join(" ");
+      return;
+    }
+    $("timer-error").textContent = "";
+    timer.subject = result.value.subject;
+    timer.topic = result.value.topic;
+    timer.confidence = result.value.confidence;
+    timer.logged = false;
+    timer.status = "running";
+    timer.lengthSec = 25 * 60;
+    timer.remainingSec = 25 * 60;
+    timer.endsAt = Date.now() + timer.remainingSec * 1000;
+    saveTimer();
+    $("timer-status").textContent = "Started. Stay with one topic until it logs itself.";
+    renderTimer();
+  }
+
+  $("timer-confidence").addEventListener("click", function (event) {
+    var button = event.target.closest("[data-timer-confidence]");
+    if (!button || timer.status !== "idle") return;
+    timer.confidence = Number(button.getAttribute("data-timer-confidence"));
+    renderTimer();
+  });
+
+  $("timer-toggle").addEventListener("click", function () {
+    if (timer.status === "idle") {
+      startTimer();
+      return;
+    }
+    if (timer.status === "running") {
+      timer.remainingSec = currentRemaining();
+      timer.status = "paused";
+      timer.endsAt = null;
+      saveTimer();
+      renderTimer();
+      return;
+    }
+    timer.status = "running";
+    timer.endsAt = Date.now() + timer.remainingSec * 1000;
+    saveTimer();
+    renderTimer();
+  });
+
+  $("timer-end").addEventListener("click", function () {
+    if (timer.status === "idle") {
+      $("timer-status").textContent = "Start the timer before logging it.";
+      return;
+    }
+    var spent = timer.lengthSec - currentRemaining();
+    if (spent < 1) {
+      $("timer-status").textContent = "Let it run for a few seconds before logging.";
+      return;
+    }
+    var minutes = Math.max(1, Math.ceil(spent / 60));
+    var planned = Math.round(timer.lengthSec / 60);
+    if (minutes > planned) minutes = planned;
+    finishTimer(minutes);
+  });
+
+  $("timer-reset").addEventListener("click", function () {
+    var subject = timer.subject;
+    var topic = timer.topic;
+    var confidenceValue = timer.confidence;
+    timer = defaultTimer();
+    timer.subject = subject;
+    timer.topic = topic;
+    timer.confidence = confidenceValue;
+    saveTimer();
+    $("timer-status").textContent = "Reset. Nothing was logged.";
+    $("timer-error").textContent = "";
+    renderTimer();
+  });
+
+  if (timer.status === "running" && currentRemaining() <= 0) {
+    finishTimer(Math.round(timer.lengthSec / 60));
+  }
+  renderTimer();
+  setInterval(function () {
+    if (timer.status !== "running") return;
+    var left = currentRemaining();
+    if (left <= 0) {
+      finishTimer(Math.round(timer.lengthSec / 60));
+      return;
+    }
+    timer.remainingSec = left;
+    $("timer-digits").textContent = formatClock(left);
+  }, 250);
 
   if (typeof Chart !== "undefined") {
     Chart.defaults.font.family = '"Segoe UI", "Nirmala UI", sans-serif';
