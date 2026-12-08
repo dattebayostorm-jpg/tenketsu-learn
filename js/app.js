@@ -14,6 +14,7 @@
   var editingId = null;
   var pendingDeleteId = null;
   var deleteTimer = null;
+  var filter = { subject: "all", from: "", to: "", q: "" };
 
   function loadEntries() {
     var saved = store.readJSON(store.KEYS.entries, []);
@@ -91,15 +92,43 @@
 
   function renderAll() {
     // One redraw keeps the list and, later, the dashboard totals in step.
+    renderSubjectOptions();
     renderHistory();
+  }
+
+  function renderSubjectOptions() {
+    var select = $("filter-subject");
+    var options = stats.subjectOptions(entries);
+    var html = '<option value="all">All subjects</option>';
+    options.forEach(function (option) {
+      html += '<option value="' + escapeHtml(option.value) + '">' + escapeHtml(option.label) + "</option>";
+    });
+    select.innerHTML = html;
+    var stillThere = filter.subject === "all" || options.some(function (option) {
+      return option.value === filter.subject;
+    });
+    if (!stillThere) filter.subject = "all";
+    select.value = filter.subject;
+  }
+
+  function matchingEntries() {
+    return stats.sortNewest(stats.filterEntries(entries, filter));
   }
 
   function renderHistory() {
     var list = $("history-list");
-    var sorted = stats.sortNewest(entries);
-    $("history-count").textContent = sorted.length
-      ? sorted.length + (sorted.length === 1 ? " session, newest first." : " sessions, newest first.")
-      : "No sessions yet. Add one and it will show up here.";
+    var rangeBackwards = filter.from && filter.to && filter.from > filter.to;
+    $("filter-error").textContent = rangeBackwards ? "The start date is after the end date." : "";
+    var sorted = rangeBackwards ? [] : matchingEntries();
+    if (!entries.length) {
+      $("history-count").textContent = "No sessions yet. Add one and it will show up here.";
+    } else if (rangeBackwards) {
+      $("history-count").textContent = "No sessions match these filters.";
+    } else if (sorted.length === entries.length) {
+      $("history-count").textContent = sorted.length + (sorted.length === 1 ? " session, newest first." : " sessions, newest first.");
+    } else {
+      $("history-count").textContent = sorted.length + " of " + entries.length + " sessions match.";
+    }
     if (!sorted.length) {
       list.innerHTML = "";
       return;
@@ -244,6 +273,35 @@
       pendingDeleteId = null;
       renderHistory();
     }, 4000);
+    renderHistory();
+  });
+
+  $("filter-subject").addEventListener("change", function () {
+    filter.subject = $("filter-subject").value;
+    renderHistory();
+  });
+
+  $("filter-search").addEventListener("input", function () {
+    filter.q = $("filter-search").value;
+    renderHistory();
+  });
+
+  $("filter-from").addEventListener("change", function () {
+    filter.from = $("filter-from").value;
+    renderHistory();
+  });
+
+  $("filter-to").addEventListener("change", function () {
+    filter.to = $("filter-to").value;
+    renderHistory();
+  });
+
+  $("clear-filters").addEventListener("click", function () {
+    filter = { subject: "all", from: "", to: "", q: "" };
+    $("filter-search").value = "";
+    $("filter-from").value = "";
+    $("filter-to").value = "";
+    renderSubjectOptions();
     renderHistory();
   });
 

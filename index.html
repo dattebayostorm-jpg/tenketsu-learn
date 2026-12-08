@@ -88,7 +88,32 @@
 
       <section id="view-history" class="view card">
         <h2>History</h2>
-        <p class="lede" id="history-count">Newest sessions first.</p>
+        <p class="lede">Newest first. Filters only change this list. Totals use every saved session.</p>
+        <div class="filters">
+          <div class="filter-grid">
+            <label class="field">
+              <span>Subject</span>
+              <select id="filter-subject">
+                <option value="all">All subjects</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Search</span>
+              <input id="filter-search" type="search" placeholder="Topic or subject" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>From</span>
+              <input id="filter-from" type="date">
+            </label>
+            <label class="field">
+              <span>To</span>
+              <input id="filter-to" type="date">
+            </label>
+          </div>
+          <p id="filter-error" class="error"></p>
+          <button type="button" class="btn btn-small btn-ghost" id="clear-filters">Clear filters</button>
+        </div>
+        <p class="meta" id="history-count">Newest sessions first.</p>
         <div id="history-list"></div>
       </section>
     </main>
