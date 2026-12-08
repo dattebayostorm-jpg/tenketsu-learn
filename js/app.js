@@ -551,8 +551,10 @@
     showView(button.getAttribute("data-view"));
   });
 
-  $("level-up-close").addEventListener("click", function () {
-    $("level-up").hidden = true;
+  $("level-up").addEventListener("click", function (event) {
+    if (event.target === $("level-up") || event.target.id === "level-up-close") {
+      $("level-up").hidden = true;
+    }
   });
 
   var coachBusy = false;
@@ -845,6 +847,10 @@
     i18n.setLang(button.getAttribute("data-lang"));
     try { store.writeJSON(store.KEYS.lang, i18n.current()); } catch (err) { /* keep the choice for this visit */ }
     clearArmed = false;
+    $("form-status").textContent = "";
+    $("sample-status").textContent = "";
+    $("timer-status").textContent = "";
+    $("timer-error").textContent = "";
     applyStaticCopy();
     setEditMode(!!editingId);
     renderAll();

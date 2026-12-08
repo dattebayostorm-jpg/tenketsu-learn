@@ -196,6 +196,10 @@ input, select {
   background: white;
 }
 
+input::placeholder {
+  color: #9a9186;
+}
+
 input:focus, select:focus, button:focus-visible {
   outline: 3px solid rgba(31, 79, 74, 0.28);
   outline-offset: 1px;
