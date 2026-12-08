@@ -102,6 +102,95 @@
     renderSubjectOptions();
     renderHistory();
     renderDashboard();
+    renderAlerts();
+    renderExtras();
+  }
+
+  function showLevelUp(level) {
+    $("level-up-num").textContent = "Level " + level;
+    $("level-up").hidden = false;
+  }
+
+  function levelNow() {
+    return stats.levelFromXP(stats.totalXP(entries));
+  }
+
+  function renderExtras() {
+    var now = new Date();
+    var streak = stats.studyStreak(entries, now);
+    var todayIso = stats.toISODate(now);
+    var todayMins = stats.minutesOnDate(entries, todayIso);
+    $("streak-count").textContent = streak === 1 ? "1 day streak" : streak + " day streak";
+    var hint = "A day counts when you study at least " + stats.STREAK_MINUTES + " minutes.";
+    if (streak > 0 && todayMins < stats.STREAK_MINUTES) {
+      hint += " Log " + stats.STREAK_MINUTES + " minutes today to keep it going.";
+    }
+    $("streak-hint").textContent = hint;
+    $("streak-dots").innerHTML = stats.dayMarks(entries, now).map(function (mark) {
+      return '<span class="dot' + (mark.counted ? " is-on" : "") + '" title="' + mark.iso + '"></span>';
+    }).join("");
+
+    var xp = stats.totalXP(entries);
+    var level = stats.levelFromXP(xp);
+    var into = stats.xpIntoLevel(xp);
+    $("level-label").textContent = "Level " + level;
+    $("xp-label").textContent = into + " / " + stats.XP_PER_LEVEL + " XP toward level " + (level + 1) + ".";
+    $("xp-fill").style.width = into + "%";
+
+    var target = stats.dailyTargetMinutes(goalHours);
+    var ring = $("daily-ring");
+    var circumference = 326.73;
+    if (!target) {
+      ring.style.strokeDashoffset = String(circumference);
+      ring.setAttribute("stroke", "#b84e2a");
+      $("daily-pct").textContent = todayMins + "m";
+      $("daily-caption").textContent = "Set a weekly goal. Today's ring splits that goal across 7 days.";
+    } else {
+      var ratio = Math.min(1, todayMins / target);
+      ring.style.strokeDashoffset = String(circumference * (1 - ratio));
+      ring.setAttribute("stroke", todayMins >= target ? "#1f6b45" : "#b84e2a");
+      $("daily-pct").textContent = Math.round((todayMins / target) * 100) + "%";
+      $("daily-caption").textContent = todayMins + " of " + target + " minutes today. The daily target is your weekly goal divided by 7.";
+    }
+
+    var badgeCopy = {
+      first: ["First log", "Log one session."],
+      streak3: ["Three-day run", "Study 15 minutes or more, 3 days in a row."],
+      streak7: ["Full week", "Keep that streak for 7 days."],
+      fivehours: ["Five-hour week", "Reach 5 hours inside this 7-day window."],
+      confident: ["Felt solid", "Log any session at confidence 5."],
+      goal: ["Goal met", "Reach your weekly hour goal."],
+      ten: ["Ten sessions", "Log 10 sessions."],
+      deep: ["Settled in", "Log a session of 25 minutes or more."]
+    };
+    $("badge-grid").innerHTML = stats.badges(entries, goalHours, now).map(function (badge) {
+      var copy = badgeCopy[badge.id];
+      return '<article class="badge' + (badge.earned ? " is-earned" : "") + '"><h3>' + escapeHtml(copy[0]) + "</h3><p>" + escapeHtml(copy[1]) + "</p></article>";
+    }).join("");
+  }
+
+  function renderAlerts() {
+    // Two alerts, and only while they are still true.
+    // If several subjects are quiet, show the one that has waited longest.
+    var now = new Date();
+    var neglected = stats.neglectedSubject(entries, now);
+    var gap = stats.goalGap(stats.weekMinutes(entries, now), goalHours);
+    var blocks = [];
+    if (neglected) {
+      var dayWord = neglected.days === 1 ? "day" : "days";
+      blocks.push(
+        '<p class="alert alert-date">No ' + escapeHtml(neglected.subject) + " for " + neglected.days + " " + dayWord + " — time to revise!</p>"
+      );
+    }
+    if (gap) {
+      blocks.push(
+        '<p class="alert alert-goal">You\'re ' + escapeHtml(durationPhrase(gap.shortMinutes)) + " short of this week's target.</p>"
+      );
+    }
+    if (!blocks.length) {
+      blocks.push('<p class="alert alert-ok">No alerts right now.</p>');
+    }
+    $("alerts").innerHTML = blocks.join("");
   }
 
   function durationPhrase(total) {
@@ -328,6 +417,7 @@
       $("form-status").textContent = "";
       return;
     }
+    var levelBefore = levelNow();
     if (editingId) {
       entries = entries.map(function (entry) {
         if (entry.id !== editingId) return entry;
@@ -358,6 +448,7 @@
       persist();
       $("form-status").textContent = "Added. It is at the top of History, and it stays after a refresh.";
     }
+    if (levelNow() > levelBefore) showLevelUp(levelNow());
     renderAll();
   });
 
@@ -372,11 +463,13 @@
       return;
     }
     if (pendingDeleteId === id) {
+      var levelBeforeDelete = levelNow();
       entries = entries.filter(function (entry) { return entry.id !== id; });
       pendingDeleteId = null;
       clearTimeout(deleteTimer);
       if (editingId === id) cancelEdit();
       persist();
+      if (levelNow() > levelBeforeDelete) showLevelUp(levelNow());
       renderAll();
       return;
     }
@@ -453,6 +546,10 @@
     var button = event.target.closest("[data-view]");
     if (!button) return;
     showView(button.getAttribute("data-view"));
+  });
+
+  $("level-up-close").addEventListener("click", function () {
+    $("level-up").hidden = true;
   });
 
   if (typeof Chart !== "undefined") {

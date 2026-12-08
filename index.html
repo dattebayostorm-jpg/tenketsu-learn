@@ -72,6 +72,39 @@
             <p id="weak-meta" class="lede">Log a session to see which subject needs the most care. This uses the lowest average confidence from every saved session.</p>
           </article>
         </div>
+        <div class="trio">
+          <article class="card">
+            <p class="kicker">Streak</p>
+            <h2 id="streak-count">0 day streak</h2>
+            <p class="hint" id="streak-hint">A day counts when you study at least 15 minutes.</p>
+            <div class="dots" id="streak-dots" aria-hidden="true"></div>
+          </article>
+          <article class="card">
+            <p class="kicker">Level</p>
+            <h2 id="level-label">Level 1</h2>
+            <p class="meta" id="xp-label">0 / 100 XP toward the next level.</p>
+            <p class="hint">1 minute studied = 1 XP. Every 100 XP is a new level.</p>
+            <div class="bar" aria-hidden="true"><div id="xp-fill" class="bar-fill"></div></div>
+          </article>
+          <article class="card">
+            <p class="kicker">Today</p>
+            <div class="ring-wrap">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r="52" fill="none" stroke="#e7dccb" stroke-width="10"></circle>
+                <circle id="daily-ring" class="ring-fg" cx="60" cy="60" r="52" fill="none" stroke="#b84e2a" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73"></circle>
+              </svg>
+              <div class="ring-label">
+                <strong id="daily-pct">0%</strong>
+                <span>today</span>
+              </div>
+            </div>
+            <p class="hint" id="daily-caption">Set a weekly goal to shape today's ring.</p>
+          </article>
+        </div>
+        <article class="card">
+          <h2>Badges</h2>
+          <div class="badge-grid" id="badge-grid"></div>
+        </article>
       </section>
 
       <section id="view-log" class="view card">
@@ -157,6 +190,14 @@
       </section>
     </main>
     <p class="foot">Sessions stay in this browser only. There is no account and no server.</p>
+  </div>
+  <div id="level-up" class="level-up" hidden>
+    <div class="level-card" role="status">
+      <p class="kicker">Level up</p>
+      <strong id="level-up-num">Level 2</strong>
+      <p>Every 100 minutes you log is a new level.</p>
+      <button type="button" class="btn btn-primary" id="level-up-close">Nice</button>
+    </div>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="js/stats.js"></script>
