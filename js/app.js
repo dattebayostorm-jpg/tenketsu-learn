@@ -1,15 +1,30 @@
 /* app.js
    Connects the buttons to the maths in stats.js.
-   Flow: read the form, reject bad input, then show the session in the list.
-   Saving across a refresh is added once this check is solid.
+   Flow: read the form, reject bad input, save the session in this browser, redraw the list.
+   Newest sessions stay at the top, including after a refresh.
 */
 
 (function () {
   "use strict";
 
   var stats = window.VelaStats;
-  var entries = [];
+  var store = window.VelaStore;
+  var entries = loadEntries();
   var confidence = null;
+
+  function loadEntries() {
+    var saved = store.readJSON(store.KEYS.entries, []);
+    if (!Array.isArray(saved)) return [];
+    return saved.filter(stats.isSavedEntry);
+  }
+
+  function persist() {
+    try {
+      store.writeJSON(store.KEYS.entries, entries);
+    } catch (err) {
+      $("form-status").textContent = "Could not save. This browser's storage may be full.";
+    }
+  }
 
   var messages = {
     "date-blank": "Please choose a date.",
@@ -127,7 +142,8 @@
       createdAt: Date.now()
     });
     resetForm();
-    $("form-status").textContent = "Added. It is at the top of History.";
+    persist();
+    $("form-status").textContent = "Added. It is at the top of History, and it stays after a refresh.";
     renderHistory();
   });
 
