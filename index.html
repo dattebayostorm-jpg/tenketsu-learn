@@ -118,6 +118,14 @@
           <div class="badge-grid" id="badge-grid"></div>
         </article>
         <article class="card">
+          <h2 data-i18n="coachTitle">Study coach</h2>
+          <p class="lede" data-i18n="coachIntro">These tips come from your own numbers and stay on this device. They are general study ideas, not medical advice.</p>
+          <ul class="coach-list" id="coach-list"></ul>
+          <p class="hint" data-i18n="coachNote">The optional model answers in English and can take a few minutes the first time. Skip it on a slow phone. Vela is complete without it.</p>
+          <button type="button" class="btn btn-ghost" id="coach-ask" data-i18n="coachButton">Ask a small on-device model (optional)</button>
+          <p id="coach-model" class="meta"></p>
+        </article>
+        <article class="card">
           <h2 data-i18n="practiceTitle">Practice data</h2>
           <p class="lede" data-i18n="practiceIntro">Loads a made-up week so the chart and alerts have something to show. Do not enter anyone's real study details.</p>
           <div class="form-actions">
@@ -253,6 +261,7 @@
   </div>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="js/i18n.js"></script>
+  <script src="js/coach.js"></script>
   <script src="js/stats.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/app.js"></script>

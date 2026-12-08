@@ -99,6 +99,34 @@
     renderDashboard();
     renderAlerts();
     renderExtras();
+    renderCoach();
+  }
+
+  function renderCoach() {
+    var now = new Date();
+    var neglected = stats.neglectedSubject(entries, now);
+    var weak = stats.weakestSubject(entries);
+    var gap = stats.goalGap(stats.weekMinutes(entries, now), goalHours);
+    var keys = window.VelaCoach.localTips({
+      hasEntries: entries.length > 0,
+      neglected: !!neglected,
+      weakest: !!weak,
+      gap: !!gap,
+      streak: stats.studyStreak(entries, now),
+      todayMinutes: stats.minutesOnDate(entries, stats.toISODate(now)),
+      streakMinutes: stats.STREAK_MINUTES
+    });
+    $("coach-list").innerHTML = keys.map(function (key) {
+      var vars = { min: stats.STREAK_MINUTES };
+      if (key === "tipNeglect" && neglected) vars.subject = neglected.subject;
+      if (key === "tipWeak" && weak) {
+        var average = Math.round(weak.average * 10) / 10;
+        vars.subject = weak.subject;
+        vars.avg = Math.round(average * 10) % 10 === 0 ? String(Math.round(average)) : average.toFixed(1);
+      }
+      if (key === "tipGap" && gap) vars.amount = durationPhrase(gap.shortMinutes);
+      return "<li>" + escapeHtml(i18n.t(key, vars)) + "</li>";
+    }).join("");
   }
 
   function showLevelUp(level) {
@@ -525,6 +553,36 @@
 
   $("level-up-close").addEventListener("click", function () {
     $("level-up").hidden = true;
+  });
+
+  var coachBusy = false;
+  $("coach-ask").addEventListener("click", function () {
+    if (coachBusy) return;
+    coachBusy = true;
+    $("coach-ask").disabled = true;
+    $("coach-model").textContent = i18n.t("coachLoading");
+    var now = new Date();
+    var neglected = stats.neglectedSubject(entries, now);
+    var weak = stats.weakestSubject(entries);
+    var gap = stats.goalGap(stats.weekMinutes(entries, now), goalHours);
+    var facts = [];
+    if (weak) facts.push("Lowest confidence subject: " + weak.subject + ".");
+    if (neglected) facts.push(neglected.subject + " has not been studied for " + neglected.days + " days.");
+    if (gap) facts.push("Still short of the weekly goal by " + durationPhrase(gap.shortMinutes) + ".");
+    if (!facts.length) facts.push("The student is just getting started.");
+    var prompt = "Give one short practical study tip in one or two sentences. Do not give medical, health, or financial advice. " + facts.join(" ");
+    window.VelaCoach.askModel(prompt).then(function (text) {
+      if (!text || window.VelaCoach.looksUnsafe(text)) {
+        $("coach-model").textContent = i18n.t("coachFail");
+        return;
+      }
+      $("coach-model").textContent = text.slice(0, 500);
+    }, function () {
+      $("coach-model").textContent = i18n.t("coachFail");
+    }).then(function () {
+      coachBusy = false;
+      $("coach-ask").disabled = false;
+    });
   });
 
   $("load-sample").addEventListener("click", function () {
