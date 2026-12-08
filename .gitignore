@@ -10,3 +10,8 @@ Desktop.ini
 .DS_Store
 
 node_modules/
+
+# Local notes. Not part of the app that gets published.
+REPORT.md
+tests/ui-check.js
+tests/capture.js
