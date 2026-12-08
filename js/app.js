@@ -11,6 +11,9 @@
   var store = window.VelaStore;
   var entries = loadEntries();
   var confidence = null;
+  var editingId = null;
+  var pendingDeleteId = null;
+  var deleteTimer = null;
 
   function loadEntries() {
     var saved = store.readJSON(store.KEYS.entries, []);
@@ -86,6 +89,11 @@
     });
   }
 
+  function renderAll() {
+    // One redraw keeps the list and, later, the dashboard totals in step.
+    renderHistory();
+  }
+
   function renderHistory() {
     var list = $("history-list");
     var sorted = stats.sortNewest(entries);
@@ -97,13 +105,59 @@
       return;
     }
     list.innerHTML = sorted.map(function (entry) {
+      var deleteLabel = pendingDeleteId === entry.id ? "Tap again to delete" : "Delete";
       return (
         '<article class="entry">' +
           '<div class="entry-top"><h3>' + escapeHtml(entry.subject) + " · " + escapeHtml(entry.topic) + "</h3></div>" +
           '<p class="meta">' + escapeHtml(formatWhen(entry.date)) + " · " + entry.minutes + " min · confidence " + entry.confidence + "</p>" +
+          '<div class="entry-actions">' +
+            '<button type="button" class="btn btn-small btn-ghost" data-action="edit" data-id="' + escapeHtml(entry.id) + '">Edit</button>' +
+            '<button type="button" class="btn btn-small btn-danger" data-action="delete" data-id="' + escapeHtml(entry.id) + '">' + deleteLabel + "</button>" +
+          "</div>" +
         "</article>"
       );
     }).join("");
+  }
+
+  function showView(name) {
+    Array.prototype.forEach.call(document.querySelectorAll(".view"), function (view) {
+      view.classList.toggle("active", view.id === "view-" + name);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll(".tabbar button"), function (tab) {
+      tab.classList.toggle("active", tab.getAttribute("data-view") === name);
+    });
+  }
+
+  function setEditMode(on) {
+    $("form-title").textContent = on ? "Edit this session" : "Add a study session";
+    $("save-button").textContent = on ? "Save changes" : "Add session";
+    $("cancel-edit").hidden = !on;
+  }
+
+  function startEdit(id) {
+    var entry = null;
+    entries.forEach(function (item) {
+      if (item.id === id) entry = item;
+    });
+    if (!entry) return;
+    editingId = id;
+    $("date").value = entry.date;
+    $("subject").value = entry.subject;
+    $("topic").value = entry.topic;
+    $("minutes").value = String(entry.minutes);
+    confidence = entry.confidence;
+    paintConfidence();
+    showErrors({});
+    $("form-status").textContent = "";
+    setEditMode(true);
+    showView("log");
+    $("subject").focus();
+  }
+
+  function cancelEdit() {
+    editingId = null;
+    resetForm();
+    setEditMode(false);
   }
 
   function readForm() {
@@ -132,18 +186,64 @@
       $("form-status").textContent = "";
       return;
     }
-    entries.push({
-      id: "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
-      date: result.value.date,
-      subject: result.value.subject,
-      topic: result.value.topic,
-      minutes: result.value.minutes,
-      confidence: result.value.confidence,
-      createdAt: Date.now()
-    });
-    resetForm();
-    persist();
-    $("form-status").textContent = "Added. It is at the top of History, and it stays after a refresh.";
+    if (editingId) {
+      entries = entries.map(function (entry) {
+        if (entry.id !== editingId) return entry;
+        return {
+          id: entry.id,
+          date: result.value.date,
+          subject: result.value.subject,
+          topic: result.value.topic,
+          minutes: result.value.minutes,
+          confidence: result.value.confidence,
+          createdAt: entry.createdAt
+        };
+      });
+      cancelEdit();
+      persist();
+      $("form-status").textContent = "Saved. The list updates straight away.";
+    } else {
+      entries.push({
+        id: "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
+        date: result.value.date,
+        subject: result.value.subject,
+        topic: result.value.topic,
+        minutes: result.value.minutes,
+        confidence: result.value.confidence,
+        createdAt: Date.now()
+      });
+      resetForm();
+      persist();
+      $("form-status").textContent = "Added. It is at the top of History, and it stays after a refresh.";
+    }
+    renderAll();
+  });
+
+  $("cancel-edit").addEventListener("click", cancelEdit);
+
+  $("history-list").addEventListener("click", function (event) {
+    var button = event.target.closest("[data-action]");
+    if (!button) return;
+    var id = button.getAttribute("data-id");
+    if (button.getAttribute("data-action") === "edit") {
+      startEdit(id);
+      return;
+    }
+    if (pendingDeleteId === id) {
+      entries = entries.filter(function (entry) { return entry.id !== id; });
+      pendingDeleteId = null;
+      clearTimeout(deleteTimer);
+      if (editingId === id) cancelEdit();
+      persist();
+      renderAll();
+      return;
+    }
+    pendingDeleteId = id;
+    clearTimeout(deleteTimer);
+    deleteTimer = setTimeout(function () {
+      pendingDeleteId = null;
+      renderHistory();
+    }, 4000);
     renderHistory();
   });
 
@@ -157,15 +257,10 @@
   document.querySelector(".tabbar").addEventListener("click", function (event) {
     var button = event.target.closest("[data-view]");
     if (!button) return;
-    Array.prototype.forEach.call(document.querySelectorAll(".view"), function (view) {
-      view.classList.toggle("active", view.id === "view-" + button.getAttribute("data-view"));
-    });
-    Array.prototype.forEach.call(document.querySelectorAll(".tabbar button"), function (tab) {
-      tab.classList.toggle("active", tab === button);
-    });
+    showView(button.getAttribute("data-view"));
   });
 
   $("date").max = stats.toISODate(new Date());
   $("date").value = stats.toISODate(new Date());
-  renderHistory();
+  renderAll();
 })();
