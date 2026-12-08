@@ -814,6 +814,32 @@
     Chart.defaults.font.family = '"Segoe UI", "Nirmala UI", sans-serif';
     Chart.defaults.color = "#5e564c";
   }
+  var installEvent = null;
+  window.addEventListener("beforeinstallprompt", function (event) {
+    event.preventDefault();
+    installEvent = event;
+    $("install").hidden = false;
+  });
+  $("install").addEventListener("click", function () {
+    if (!installEvent) return;
+    installEvent.prompt();
+    installEvent = null;
+    $("install").hidden = true;
+  });
+
+  function renderOnline() {
+    $("offline").hidden = navigator.onLine;
+  }
+  window.addEventListener("online", renderOnline);
+  window.addEventListener("offline", renderOnline);
+  renderOnline();
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(function () {
+      // A failed worker must not stop the study log.
+    });
+  }
+
   if (goalHours) $("goal-hours").value = String(goalHours);
   $("date").max = stats.toISODate(new Date());
   $("date").value = stats.toISODate(new Date());

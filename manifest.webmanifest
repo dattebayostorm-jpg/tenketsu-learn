@@ -1,0 +1,24 @@
+{
+  "name": "Vela",
+  "short_name": "Vela",
+  "description": "A study log for your week, your weak subject, and what to revise next.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#efe6d8",
+  "theme_color": "#1f4f4a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

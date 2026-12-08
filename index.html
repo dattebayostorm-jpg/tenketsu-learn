@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1f4f4a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Vela">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>Vela</title>
   <meta name="description" content="Vela is a small study log. It shows where your study time went this week and which subject needs you back.">
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
@@ -27,7 +31,9 @@
         </div>
       </div>
       <p class="tagline">See where your study time goes, and which subject needs you back.</p>
+      <button type="button" class="btn btn-small btn-ghost" id="install" hidden>Install Vela</button>
     </header>
+    <p id="offline" class="offline" hidden>You are offline. Sessions you add still save on this phone.</p>
 
     <nav class="tabbar" aria-label="Sections">
       <button type="button" class="active" data-view="home">Home</button>
