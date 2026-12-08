@@ -1,0 +1,12 @@
+# Local notes and editor logs. Not part of the app.
+*.log
+cursor.log
+cursor.log.err
+CURSOR_STUDYSPRINT.md
+
+# OS clutter
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+node_modules/
