@@ -10,11 +10,18 @@
   var stats = window.VelaStats;
   var store = window.VelaStore;
   var entries = loadEntries();
+  var goalHours = loadGoal();
+  var chart = null;
   var confidence = null;
   var editingId = null;
   var pendingDeleteId = null;
   var deleteTimer = null;
   var filter = { subject: "all", from: "", to: "", q: "" };
+
+  function loadGoal() {
+    var saved = store.readJSON(store.KEYS.goal, null);
+    return typeof saved === "number" && saved > 0 ? saved : null;
+  }
 
   function loadEntries() {
     var saved = store.readJSON(store.KEYS.entries, []);
@@ -91,9 +98,115 @@
   }
 
   function renderAll() {
-    // One redraw keeps the list and, later, the dashboard totals in step.
+    // Edit, delete, and a new session all come through here, so totals move at once.
     renderSubjectOptions();
     renderHistory();
+    renderDashboard();
+  }
+
+  function durationPhrase(total) {
+    var hours = Math.floor(total / 60);
+    var minutes = total % 60;
+    var bits = [];
+    if (hours > 0) bits.push(hours + (hours === 1 ? " hour" : " hours"));
+    if (minutes > 0) bits.push(minutes + (minutes === 1 ? " minute" : " minutes"));
+    if (!bits.length) bits.push("0 minutes");
+    return bits.join(" ");
+  }
+
+  function renderDashboard() {
+    var now = new Date();
+    var mins = stats.weekMinutes(entries, now);
+    var weekRows = stats.entriesInWeek(entries, now);
+    $("week-hours").textContent = durationPhrase(mins);
+    $("week-sub").textContent = weekRows.length
+      ? mins + " minutes across " + weekRows.length + (weekRows.length === 1 ? " session." : " sessions.")
+      : "No sessions in this 7-day window yet.";
+
+    var bar = $("goal-bar");
+    var prog = stats.progress(mins, goalHours);
+    if (!prog) {
+      $("goal-fill").style.width = "0%";
+      bar.setAttribute("aria-valuenow", "0");
+      bar.classList.remove("is-over");
+      $("goal-caption").textContent = "Set a weekly goal in hours.";
+    } else {
+      var width = Math.min(100, Math.max(0, prog.percent));
+      $("goal-fill").style.width = width + "%";
+      bar.setAttribute("aria-valuenow", String(width));
+      var reached = prog.weekMinutes >= prog.goalMinutes;
+      bar.classList.toggle("is-over", reached);
+      $("goal-caption").textContent = durationPhrase(prog.weekMinutes) + " of " + durationPhrase(prog.goalMinutes) + (reached ? " — goal reached." : "");
+    }
+
+    var subjectRows = stats.subjectHours(weekRows);
+    renderChart(subjectRows);
+    $("subject-summary").textContent = subjectRows.map(function (row) {
+      return row.subject + " " + durationPhrase(row.minutes);
+    }).join(" · ");
+
+    var weak = stats.weakestSubject(entries);
+    if (!weak) {
+      $("weak-name").textContent = "—";
+      $("weak-meta").textContent = "Log a session to see which subject needs the most care. This uses the lowest average confidence from every saved session.";
+    } else {
+      var average = Math.round(weak.average * 10) / 10;
+      var averageText = Math.round(average * 10) % 10 === 0 ? String(Math.round(average)) : average.toFixed(1);
+      $("weak-name").textContent = weak.subject;
+      $("weak-meta").textContent = "Lowest average confidence: " + averageText + " out of 5, from every saved session."
+        + (weak.onlyOne ? " Only one subject so far — log another to compare." : "");
+    }
+  }
+
+  function renderChart(rows) {
+    var empty = $("chart-empty");
+    var box = $("chart-box");
+    if (!rows.length || typeof Chart === "undefined") {
+      if (chart) {
+        chart.destroy();
+        chart = null;
+      }
+      box.hidden = true;
+      empty.hidden = false;
+      empty.textContent = rows.length
+        ? "The chart library did not load. The subject totals are listed below."
+        : "Log a session this week to see the chart.";
+      return;
+    }
+    empty.hidden = true;
+    box.hidden = false;
+    if (chart) chart.destroy();
+    chart = new Chart($("subject-chart"), {
+      type: "bar",
+      data: {
+        labels: rows.map(function (row) { return row.subject; }),
+        datasets: [{
+          label: "Hours",
+          data: rows.map(function (row) { return row.minutes / 60; }),
+          backgroundColor: ["#1f4f4a", "#b84e2a", "#c4922a", "#3d6b8c", "#6b4c7a", "#3f6b4e"],
+          borderRadius: 8,
+          maxBarThickness: 48
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function (item) {
+                return " " + durationPhrase(rows[item.dataIndex].minutes);
+              }
+            }
+          }
+        },
+        scales: {
+          y: { beginAtZero: true, title: { display: true, text: "Hours" } },
+          x: { grid: { display: false } }
+        }
+      }
+    });
   }
 
   function renderSubjectOptions() {
@@ -230,7 +343,7 @@
       });
       cancelEdit();
       persist();
-      $("form-status").textContent = "Saved. The list updates straight away.";
+      $("form-status").textContent = "Saved. Totals update straight away.";
     } else {
       entries.push({
         id: "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
@@ -276,6 +389,30 @@
     renderHistory();
   });
 
+  $("goal-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var result = stats.validateGoal($("goal-hours").value);
+    var goalMessages = {
+      "goal-blank": "Please enter how many hours you want to study this week.",
+      "goal-invalid": "Please enter a valid number.",
+      "goal-big": "Please choose a goal of 60 hours or less."
+    };
+    if (!result.ok) {
+      $("goal-error").textContent = goalMessages[result.code];
+      return;
+    }
+    goalHours = result.hours;
+    $("goal-error").textContent = "";
+    try {
+      store.writeJSON(store.KEYS.goal, goalHours);
+    } catch (err) {
+      $("goal-error").textContent = "Could not save the goal.";
+      return;
+    }
+    $("goal-hours").value = String(goalHours);
+    renderAll();
+  });
+
   $("filter-subject").addEventListener("change", function () {
     filter.subject = $("filter-subject").value;
     renderHistory();
@@ -318,6 +455,11 @@
     showView(button.getAttribute("data-view"));
   });
 
+  if (typeof Chart !== "undefined") {
+    Chart.defaults.font.family = '"Segoe UI", "Nirmala UI", sans-serif';
+    Chart.defaults.color = "#5e564c";
+  }
+  if (goalHours) $("goal-hours").value = String(goalHours);
   $("date").max = stats.toISODate(new Date());
   $("date").value = stats.toISODate(new Date());
   renderAll();

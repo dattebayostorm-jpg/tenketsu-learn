@@ -336,6 +336,8 @@ input:focus, select:focus, button:focus-visible {
 }
 
 .goal-row .grow { flex: 1 1 160px; }
+.goal-row .error { flex: 1 0 100%; margin: 0; }
+#view-home.active { display: grid; gap: 14px; }
 
 .stat-grid, .trio, .badge-grid {
   display: grid;
@@ -477,6 +479,7 @@ input:focus, select:focus, button:focus-visible {
   .wrap { padding-bottom: 40px; }
   .tabbar { display: none; }
   .view { display: block; }
+  #view-home { display: grid; gap: 14px; }
   main {
     grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
     align-items: start;
