@@ -1,6 +1,6 @@
 {
-  "name": "Vela",
-  "short_name": "Vela",
+  "name": "Tenketsu Learn",
+  "short_name": "T-Learn",
   "description": "A study log for your week, your weak subject, and what to revise next.",
   "start_url": "./",
   "scope": "./",

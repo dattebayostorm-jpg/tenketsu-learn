@@ -11,7 +11,7 @@ var vm = require("vm");
 var code = fs.readFileSync(path.join(__dirname, "..", "js", "stats.js"), "utf8");
 var sandbox = {};
 vm.runInNewContext(code, sandbox);
-var S = sandbox.VelaStats;
+var S = sandbox.TenketsuStats;
 
 var failed = 0;
 
@@ -25,7 +25,7 @@ function check(name, condition) {
 }
 
 if (!S) {
-  console.error("VelaStats did not load");
+  console.error("TenketsuStats did not load");
   process.exit(1);
 }
 

@@ -1,8 +1,8 @@
-# Vela
+# Tenketsu Learn
 
-Vela is a study log. You write down each session: the date, the subject, the topic, how many minutes, and how sure you felt (1 to 5). Vela then shows where those hours went this week, which subject has the lowest confidence, and what to revise next.
+Tenketsu Learn is a study log. You write down each session: the date, the subject, the topic, how many minutes, and how sure you felt (1 to 5). Tenketsu Learn then shows where those hours went this week, which subject has the lowest confidence, and what to revise next.
 
-It is not a copy of any other study app. The mark is a simple V, the colours are sea-green and rust on paper, and there is no owl.
+It is not a copy of any other study app. The mark is a knot on a pin, the colours are sea-green and rust on paper, and there is no owl.
 
 There is no account and no server. Sessions stay in this browser only. Use made-up practice data. Do not type anyone's real private details.
 
@@ -25,8 +25,8 @@ There is no account and no server. Sessions stay in this browser only. Use made-
 
 **Two smart alerts.** They change with the data and disappear when they are no longer true.
 
-- Date alert: if a subject you have logged has not been studied for 3 days or more, Vela names the one that has waited longest. Example: "No Science for 5 days — time to revise!" Logging that subject today removes the alert.
-- Goal alert: if this week's hours are under the goal, Vela says how far short you are. Example: "You're 6 hours 30 minutes short of this week's target." Meeting the goal removes the alert.
+- Date alert: if a subject you have logged has not been studied for 3 days or more, Tenketsu Learn names the one that has waited longest. Example: "No Science for 5 days — time to revise!" Logging that subject today removes the alert.
+- Goal alert: if this week's hours are under the goal, Tenketsu Learn says how far short you are. Example: "You're 6 hours 30 minutes short of this week's target." Meeting the goal removes the alert.
 
 ## Extras
 
@@ -34,14 +34,14 @@ There is no account and no server. Sessions stay in this browser only. Use made-
 - **XP and levels.** 1 minute studied = 1 XP. Every 100 XP is a new level, with a short level-up card.
 - **Daily ring.** Today's minutes against the weekly goal divided by 7.
 - **Badges.** Eight small goals, such as a 3-day streak, a confidence-5 session, and meeting the weekly goal.
-- **Focus timer.** A 25-minute block. When it finishes, Vela logs the session through the same save path as the form. Ending early logs the minutes you actually used.
+- **Focus timer.** A 25-minute block. When it finishes, Tenketsu Learn logs the session through the same save path as the form. Ending early logs the minutes you actually used.
 - **Installable and offline.** A manifest and a service worker. After the first successful visit, the page can open with no network. New sessions still save on the device.
 - **English, Hindi, and Telugu.** The buttons are EN, हि, and తె. Subject names you typed are left as you typed them.
-- **Study coach.** Three tips are built on this device from your own numbers. They are general study ideas, not medical advice. An optional button can download a small on-device model (Transformers.js, no API key and no server). Vela is complete if you never press it, which matters on a slow phone.
+- **Study coach.** Three tips are built on this device from your own numbers. They are general study ideas, not medical advice. An optional button can download a small on-device model (Transformers.js, no API key and no server). Tenketsu Learn is complete if you never press it, which matters on a slow phone.
 
 ## Try the made-up week
 
-Press **Load a sample week**. The sessions are invented. If you have not set a goal yet, Vela sets one at 10 hours so the dashboard has something to compare.
+Press **Load a sample week**. The sessions are invented. If you have not set a goal yet, Tenketsu Learn sets one at 10 hours so the dashboard has something to compare.
 
 On whatever day you open it, that sample week means:
 
@@ -58,11 +58,11 @@ Made-up sample data only.
 
 This week on a wide screen. The chart matches the total: Maths 1 hour 35 minutes, English 50 minutes, Science 40 minutes, History 25 minutes.
 
-![Vela dashboard on a wide screen](screenshots/home-desktop.png)
+![Tenketsu Learn dashboard on a wide screen](screenshots/home-desktop.png)
 
 The same week on a phone-width screen. The section buttons sit along the bottom.
 
-![Vela dashboard on a phone-width screen](screenshots/home-phone.png)
+![Tenketsu Learn dashboard on a phone-width screen](screenshots/home-phone.png)
 
 An empty form is stopped, with a message for each missing field.
 
@@ -78,7 +78,7 @@ The 25-minute timer. It will not start until the subject, topic, and confidence 
 
 The same dashboard in Hindi. The subject name History stays as it was typed.
 
-![Vela in Hindi](screenshots/hindi.png)
+![Tenketsu Learn in Hindi](screenshots/hindi.png)
 
 ## How the files fit together
 

@@ -1,5 +1,5 @@
 /* stats.js
-   The maths for Vela. Buttons and the page live in app.js.
+   The maths for Tenketsu Learn. Buttons and the page live in app.js.
    "This week" means today and the six days before it.
    A day counts toward the streak when its minutes add up to 15 or more.
    1 minute studied = 1 XP. Every 100 XP starts a new level.
@@ -373,7 +373,7 @@
     });
   }
 
-  root.VelaStats = {
+  root.TenketsuStats = {
     STREAK_MINUTES: STREAK_MINUTES,
     XP_PER_LEVEL: XP_PER_LEVEL,
     toISODate: toISODate,

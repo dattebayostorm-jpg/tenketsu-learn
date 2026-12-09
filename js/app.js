@@ -7,9 +7,9 @@
 (function () {
   "use strict";
 
-  var stats = window.VelaStats;
-  var store = window.VelaStore;
-  var i18n = window.VelaI18n;
+  var stats = window.TenketsuStats;
+  var store = window.TenketsuStore;
+  var i18n = window.TenketsuI18n;
   var savedLang = store.readJSON(store.KEYS.lang, "en");
   if (savedLang === "hi" || savedLang === "te") i18n.setLang(savedLang);
   var entries = loadEntries();
@@ -107,7 +107,7 @@
     var neglected = stats.neglectedSubject(entries, now);
     var weak = stats.weakestSubject(entries);
     var gap = stats.goalGap(stats.weekMinutes(entries, now), goalHours);
-    var keys = window.VelaCoach.localTips({
+    var keys = window.TenketsuCoach.localTips({
       hasEntries: entries.length > 0,
       neglected: !!neglected,
       weakest: !!weak,
@@ -573,8 +573,8 @@
     if (gap) facts.push("Still short of the weekly goal by " + durationPhrase(gap.shortMinutes) + ".");
     if (!facts.length) facts.push("The student is just getting started.");
     var prompt = "Give one short practical study tip in one or two sentences. Do not give medical, health, or financial advice. " + facts.join(" ");
-    window.VelaCoach.askModel(prompt).then(function (text) {
-      if (!text || window.VelaCoach.looksUnsafe(text)) {
+    window.TenketsuCoach.askModel(prompt).then(function (text) {
+      if (!text || window.TenketsuCoach.looksUnsafe(text)) {
         $("coach-model").textContent = i18n.t("coachFail");
         return;
       }
@@ -630,9 +630,9 @@
     if (editingId) cancelEdit();
     timer = defaultTimer();
     try {
-      localStorage.removeItem(store.KEYS.entries);
-      localStorage.removeItem(store.KEYS.goal);
-      localStorage.removeItem(store.KEYS.timer);
+      store.remove(store.KEYS.entries);
+      store.remove(store.KEYS.goal);
+      store.remove(store.KEYS.timer);
     } catch (err) { /* already empty */ }
     $("goal-hours").value = "";
     $("goal-error").textContent = "";

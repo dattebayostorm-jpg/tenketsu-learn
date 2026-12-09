@@ -66,7 +66,7 @@
     return /medic|diagnos|doctor|symptom|depress|anxiety|calorie|invest|stock|crypto|dose|pill|disease|suicide/i.test(text);
   }
 
-  root.VelaCoach = {
+  root.TenketsuCoach = {
     localTips: localTips,
     askModel: askModel,
     looksUnsafe: looksUnsafe

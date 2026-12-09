@@ -1,10 +1,10 @@
 /* sw.js
-   Makes Vela installable and usable offline after the first successful visit.
-   The optional study model is not cached. It is large, and Vela works without it.
+   Makes Tenketsu Learn installable and usable offline after the first successful visit.
+   The optional study model is not cached. It is large, and the study log works without it.
    Change CACHE when you ship new files so phones drop the old copy.
 */
 
-var CACHE = "vela-static-v6";
+var CACHE = "tenketsu-static-v1";
 var LOCAL = [
   "./",
   "./index.html",

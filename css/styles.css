@@ -1,4 +1,4 @@
-/* Vela
+/* Tenketsu Learn
    Paper and sea-green, made for a phone first.
    Nothing here copies another study app's owl, green, or layout.
 */
@@ -45,10 +45,10 @@ h1, h2, h3, p { margin: 0; }
 
 h1 {
   font-family: var(--display);
-  font-size: 2.4rem;
+  font-size: clamp(1.7rem, 5vw, 2.35rem);
   font-weight: 600;
   letter-spacing: -0.03em;
-  line-height: 0.95;
+  line-height: 1;
 }
 
 h2 {
