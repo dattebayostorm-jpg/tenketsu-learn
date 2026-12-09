@@ -1,1359 +1,801 @@
-/* app.js
-   Connects the buttons to the maths in stats.js.
-   Flow: read the form, reject bad input, save the session in this browser, redraw the list.
-   Newest sessions stay at the top, including after a refresh.
-*/
+/* app.js — runs every screen of Tenketsu Learn.
+   The maths lives in stats.js (tested), the rule-based brain in smart.js, words in i18n.js.
+   This file: read the data, draw the screens, react to taps. Everything is saved in localStorage.
+   Screens: Today (dashboard + alerts), Log (form + focus timer), History (filter/edit/delete),
+            Coach (insights, review cards, optional AI), Me (badges, data). */
 
 (function () {
   "use strict";
 
-  var stats = window.TenketsuStats;
-  var store = window.TenketsuStore;
-  var i18n = window.TenketsuI18n;
-  var savedLang = store.readJSON(store.KEYS.lang, "en");
-  if (savedLang === "hi" || savedLang === "te") i18n.setLang(savedLang);
-  var entries = loadEntries();
-  var goalHours = loadGoal();
+  var S = window.TenketsuStats, store = window.TenketsuStore, i18n = window.TenketsuI18n, smart = window.TenketsuSmart;
+  var t = i18n.t;
+  var $ = function (id) { return document.getElementById(id); };
+  var COLORS = ["#c8f25a", "#6cc4ff", "#a78bfa", "#ff7a59", "#ffd166", "#5eead4", "#f472b6", "#94a3b8"];
+
+  /* ---------------- saved state ---------------- */
+  function read(key, fallback) { return store.readJSON(key, fallback); }
+  var entries = (function () { var v = read(store.KEYS.entries, []); return Array.isArray(v) ? v.filter(S.isSavedEntry) : []; })();
+  var goalHours = (function () { var v = read(store.KEYS.goal, null); return typeof v === "number" && v > 0 ? v : null; })();
+  var cards = (function () {
+    var v = read(store.KEYS.cards, []);
+    return Array.isArray(v) ? v.filter(function (c) { return c && typeof c.id === "string" && c.question && c.answer; }) : [];
+  })();
+  var questState = (function () { var v = read(store.KEYS.quests, null); return v && v.days && typeof v.days === "object" ? v : { days: {} }; })();
+  var freezeState = (function () {
+    var v = read(store.KEYS.freeze, null) || {};
+    return { bank: v.bank > 0 ? Math.floor(v.bank) : 0, awarded: v.awarded > 0 ? Math.floor(v.awarded) : 0, bridged: Array.isArray(v.bridged) ? v.bridged : [] };
+  })();
+  var muted = read(store.KEYS.mute, false) === true;
+  i18n.setLang(read(store.KEYS.lang, "en"));
+
+  var filter = { q: "", subject: "all", from: "", to: "" };
   var chart = null;
-  var timer = loadTimer();
-  var confidence = null;
-  var editingId = null;
-  var pendingDeleteId = null;
-  var deleteTimer = null;
-  var filter = { subject: "all", from: "", to: "", q: "" };
-  var cards = loadCards();
-  var questState = loadQuestState();
-  var freezeState = loadFreezeState();
-  var liveFreeze = { streak: 0, bank: freezeState.bank, awarded: freezeState.awarded, bridged: freezeState.bridged.slice() };
-  var muted = loadMuted();
-  var canBeep = false;
-  var audioCtx = null;
-  var popIds = [];
-  var questPopTimer = null;
-  var armSounds = false;
-  var pendingQuestSound = false;
-  var quizWaiting = false;
-  var reviewId = null;
-  var reviewOpen = false;
+  var lastLevel = null;          // to notice a level-up
+  var lastBadges = null;         // to notice a new badge
+  var userActed = false;         // celebrate only after the student does something, not on page load
 
-  function loadCards() {
-    var saved = store.readJSON(store.KEYS.cards, []);
-    if (!Array.isArray(saved)) return [];
-    return saved.filter(function (card) {
-      return card && typeof card.id === "string" && card.question && card.answer && typeof card.due === "string";
-    });
+  function save(key, value) {
+    try { store.writeJSON(key, value); return true; } catch (e) { toast(t("storageFull")); return false; }
+  }
+  function today() { return new Date(); }
+  function todayIso() { return S.toISODate(today()); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
+  }
+  function hours(min) { return S.formatHoursNumber(min); }
+  function subjectColor(name) {
+    var names = S.subjectOptions(entries).map(function (o) { return o.value; });
+    var i = names.indexOf(String(name).trim().toLowerCase());
+    return COLORS[(i < 0 ? 0 : i) % COLORS.length];
+  }
+  function fmtDate(iso, opts) {
+    var p = iso.split("-");
+    return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString(i18n.dateLocale(), opts || { weekday: "short", day: "numeric", month: "short" });
   }
 
-  function loadQuestState() {
-    var saved = store.readJSON(store.KEYS.quests, null);
-    if (!saved || typeof saved !== "object" || !saved.days || typeof saved.days !== "object") return { days: {} };
-    return saved;
-  }
-
-  function loadFreezeState() {
-    var saved = store.readJSON(store.KEYS.freeze, null);
-    if (!saved || typeof saved !== "object") return { bank: 0, awarded: 0, bridged: [] };
-    return {
-      bank: typeof saved.bank === "number" && saved.bank > 0 ? Math.floor(saved.bank) : 0,
-      awarded: typeof saved.awarded === "number" && saved.awarded > 0 ? Math.floor(saved.awarded) : 0,
-      bridged: Array.isArray(saved.bridged) ? saved.bridged.filter(function (iso) { return typeof iso === "string"; }) : []
-    };
-  }
-
-  function loadMuted() {
-    return store.readJSON(store.KEYS.mute, false) === true;
-  }
-
-  function loadGoal() {
-    var saved = store.readJSON(store.KEYS.goal, null);
-    return typeof saved === "number" && saved > 0 ? saved : null;
-  }
-
-  function loadEntries() {
-    var saved = store.readJSON(store.KEYS.entries, []);
-    if (!Array.isArray(saved)) return [];
-    return saved.filter(stats.isSavedEntry);
-  }
-
-  function persist() {
-    try {
-      store.writeJSON(store.KEYS.entries, entries);
-    } catch (err) {
-      $("form-status").textContent = i18n.t("storageFull");
+  /* ---------------- little effects ---------------- */
+  var toastTimer = null;
+  function toast(msg, undo) {
+    var el = $("toast");
+    el.innerHTML = "<span>" + esc(msg) + "</span>";
+    if (undo) {
+      var b = document.createElement("button");
+      b.textContent = t("undo");
+      b.onclick = function () { undo(); el.classList.remove("show"); };
+      el.appendChild(b);
     }
-  }
-
-  function message(code) {
-    return i18n.t(code);
-  }
-
-  function $(id) {
-    return document.getElementById(id);
-  }
-
-  function escapeHtml(value) {
-    return String(value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  function formatWhen(iso) {
-    var parts = iso.split("-");
-    var date = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-    return date.toLocaleDateString(i18n.dateLocale(), { day: "numeric", month: "short", year: "numeric" });
-  }
-
-  function showErrors(errors) {
-    var order = ["date", "subject", "topic", "minutes", "confidence"];
-    var lines = [];
-    order.forEach(function (key) {
-      var node = $("error-" + key);
-      if (errors[key]) {
-        node.textContent = message(errors[key]);
-        lines.push(message(errors[key]));
-      } else {
-        node.textContent = "";
-      }
-    });
-    var banner = $("form-errors");
-    if (lines.length) {
-      banner.hidden = false;
-      banner.textContent = lines.join(" ");
-    } else {
-      banner.hidden = true;
-      banner.textContent = "";
-    }
-  }
-
-  function paintConfidence() {
-    var buttons = document.querySelectorAll("[data-confidence]");
-    Array.prototype.forEach.call(buttons, function (button) {
-      button.setAttribute("aria-checked", String(Number(button.getAttribute("data-confidence")) === confidence));
-    });
-  }
-
-  function renderAll() {
-    // Edit, delete, and a new session all come through here, so totals move at once.
-    syncFreeze();
-    var quests = syncQuests();
-    renderSubjectOptions();
-    renderHistory();
-    renderDashboard();
-    renderAlerts();
-    renderExtras();
-    renderQuests(quests);
-    renderRecap();
-    renderReview();
-    renderCoach();
-    renderMascot();
-  }
-
-  function syncFreeze() {
-    var next = stats.streakWithFreeze(entries, new Date(), freezeState);
-    var same = next.bank === freezeState.bank && next.awarded === freezeState.awarded && next.bridged.join("|") === freezeState.bridged.join("|");
-    freezeState = { bank: next.bank, awarded: next.awarded, bridged: next.bridged };
-    liveFreeze = next;
-    if (!same) {
-      try { store.writeJSON(store.KEYS.freeze, freezeState); } catch (err) { /* the page still shows the streak */ }
-    }
-  }
-
-  function syncQuests() {
-    var iso = stats.toISODate(new Date());
-    var status = stats.questStatus(entries, new Date());
-    if (!questState.days) questState.days = {};
-    var claimed = questState.days[iso] ? questState.days[iso].slice() : [];
-    var added = [];
-    status.forEach(function (quest) {
-      if (quest.done && claimed.indexOf(quest.id) === -1) added.push(quest.id);
-    });
-    if (added.length) {
-      questState.days[iso] = claimed.concat(added);
-      popIds = added.slice();
-      if (armSounds) pendingQuestSound = true;
-      try { store.writeJSON(store.KEYS.quests, questState); } catch (err) {
-        $("form-status").textContent = i18n.t("storageFull");
-      }
-      clearTimeout(questPopTimer);
-      questPopTimer = setTimeout(function () {
-        popIds = [];
-        renderQuests(stats.questStatus(entries, new Date()));
-      }, 700);
-    }
-    return status;
-  }
-
-  function bonusNow() {
-    return stats.bonusXP(entries, questState);
-  }
-
-  function renderCoach() {
-    var now = new Date();
-    var neglected = stats.neglectedSubject(entries, now);
-    var weak = stats.weakestSubject(entries);
-    var gap = stats.goalGap(stats.weekMinutes(entries, now), goalHours);
-    var keys = window.TenketsuCoach.localTips({
-      hasEntries: entries.length > 0,
-      neglected: !!neglected,
-      weakest: !!weak,
-      gap: !!gap,
-      streak: liveFreeze.streak,
-      todayMinutes: stats.minutesOnDate(entries, stats.toISODate(now)),
-      streakMinutes: stats.STREAK_MINUTES
-    });
-    $("coach-list").innerHTML = keys.map(function (key) {
-      var vars = { min: stats.STREAK_MINUTES };
-      if (key === "tipNeglect" && neglected) vars.subject = neglected.subject;
-      if (key === "tipWeak" && weak) {
-        var average = Math.round(weak.average * 10) / 10;
-        vars.subject = weak.subject;
-        vars.avg = Math.round(average * 10) % 10 === 0 ? String(Math.round(average)) : average.toFixed(1);
-      }
-      if (key === "tipGap" && gap) vars.amount = durationPhrase(gap.shortMinutes);
-      return "<li>" + escapeHtml(i18n.t(key, vars)) + "</li>";
-    }).join("");
-  }
-
-  function showLevelUp(level) {
-    pendingQuestSound = false;
-    $("level-up-num").textContent = i18n.t("levelName", { n: level });
-    $("level-up").hidden = false;
-    beep("level");
-    renderMascot();
-    $("level-up-close").focus();
-  }
-
-  function closeLevelUp() {
-    $("level-up").hidden = true;
-    renderMascot();
-    if (quizWaiting) {
-      quizWaiting = false;
-      openQuiz();
-    }
-  }
-
-  function levelNow() {
-    return stats.levelFromXP(stats.totalXP(entries, bonusNow()));
-  }
-
-  function playQuestSound() {
-    if (!pendingQuestSound) return;
-    pendingQuestSound = false;
-    beep("quest");
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove("show"); }, undo ? 6000 : 2600);
   }
 
   function beep(kind) {
-    if (muted || !canBeep) return;
-    var Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
+    if (muted) return;
     try {
-      if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      var ctx = audioCtx;
-      function tone(freq, at, dur) {
-        var osc = ctx.createOscillator();
-        var gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.value = freq;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        var start = ctx.currentTime + at;
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(0.06, start + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-        osc.start(start);
-        osc.stop(start + dur + 0.02);
-      }
-      if (kind === "level") {
-        tone(523, 0, 0.12);
-        tone(659, 0.11, 0.14);
-        tone(784, 0.22, 0.2);
-      } else {
-        tone(660, 0, 0.09);
-        tone(880, 0.08, 0.12);
-      }
-    } catch (err) {
-      // A blocked sound must not stop the log from saving.
-    }
-  }
-
-  function renderMute() {
-    var button = $("mute");
-    button.setAttribute("aria-pressed", muted ? "true" : "false");
-    button.setAttribute("aria-label", muted ? i18n.t("muteOff") : i18n.t("muteOn"));
-  }
-
-  function renderMascot() {
-    var mood = "calm";
-    var label = i18n.t("mascotCalm");
-    if (!$("level-up").hidden) {
-      mood = "cheer";
-      label = i18n.t("mascotCheer");
-    } else if (stats.questStatus(entries, new Date()).some(function (quest) { return quest.done; })) {
-      mood = "happy";
-      label = i18n.t("mascotHappy");
-    } else if (stats.minutesOnDate(entries, stats.toISODate(new Date())) === 0) {
-      mood = "sleepy";
-      label = i18n.t("mascotSleepy");
-    }
-    $("mascot").setAttribute("data-mood", mood);
-    $("mascot").setAttribute("aria-label", label);
-    $("mascot-level").setAttribute("aria-label", i18n.t("mascotCheer"));
-  }
-
-  function renderExtras() {
-    var now = new Date();
-    var streak = liveFreeze.streak;
-    var todayIso = stats.toISODate(now);
-    var todayMins = stats.minutesOnDate(entries, todayIso);
-    $("streak-count").textContent = streak === 1 ? i18n.t("streakOne") : i18n.t("streakMany", { n: streak });
-    var hint = i18n.t("streakRule", { min: stats.STREAK_MINUTES });
-    if (streak > 0 && todayMins < stats.STREAK_MINUTES) {
-      hint += i18n.t("streakKeep", { min: stats.STREAK_MINUTES });
-    }
-    $("streak-hint").textContent = hint;
-    $("streak-dots").innerHTML = stats.dayMarks(entries, now).map(function (mark) {
-      var frozen = !mark.counted && liveFreeze.bridged.indexOf(mark.iso) !== -1;
-      var dotClass = mark.counted ? " is-on" : frozen ? " is-freeze" : "";
-      return '<span class="dot' + dotClass + '" title="' + mark.iso + '"></span>';
-    }).join("");
-
-    var xp = stats.totalXP(entries, bonusNow());
-    var level = stats.levelFromXP(xp);
-    var into = stats.xpIntoLevel(xp);
-    $("level-label").textContent = i18n.t("levelName", { n: level });
-    $("xp-label").textContent = i18n.t("xpLine", { into: into, per: stats.XP_PER_LEVEL, next: level + 1 });
-    $("xp-fill").style.width = into + "%";
-    $("hud-streak-num").textContent = String(streak);
-    $("hud-streak").setAttribute("aria-label", streak === 1 ? i18n.t("hudStreakOne") : i18n.t("hudStreak", { n: streak }));
-    $("hud-xp").textContent = i18n.t("hudXP", { n: xp });
-    $("hud-level").textContent = i18n.t("hudLevel", { n: level });
-
-    var target = stats.dailyTargetMinutes(goalHours);
-    var ring = $("daily-ring");
-    var circumference = 326.73;
-    if (!target) {
-      ring.style.strokeDashoffset = String(circumference);
-      ring.setAttribute("stroke", "#b84e2a");
-      $("daily-pct").textContent = todayMins + "m";
-      $("daily-caption").textContent = i18n.t("dailyNeedGoal");
-    } else {
-      var ratio = Math.min(1, todayMins / target);
-      ring.style.strokeDashoffset = String(circumference * (1 - ratio));
-      ring.setAttribute("stroke", todayMins >= target ? "#1f6b45" : "#b84e2a");
-      $("daily-pct").textContent = Math.round((todayMins / target) * 100) + "%";
-      $("daily-caption").textContent = i18n.t("dailyLine", { done: todayMins, target: target });
-    }
-    paintHudRing(todayMins, target);
-
-    var bank = liveFreeze.bank;
-    var freezeText = bank === 1 ? i18n.t("freezeOne") : bank ? i18n.t("freezeLine", { n: bank }) : i18n.t("freezeZero");
-    $("freeze-home").textContent = freezeText;
-    $("freeze-line").textContent = freezeText;
-    renderMute();
-
-    $("badge-grid").innerHTML = stats.badges(entries, goalHours, now, streak).map(function (badge) {
-      var stateWord = badge.earned ? i18n.t("badgeUnlocked") : i18n.t("badgeLocked");
-      return '<article class="badge' + (badge.earned ? " is-earned" : "") + '"><p class="kicker">' + escapeHtml(stateWord) + "</p><h3>" + escapeHtml(i18n.t("badge_" + badge.id + "_name")) + "</h3><p>" + escapeHtml(i18n.t("badge_" + badge.id + "_how")) + "</p></article>";
-    }).join("");
-  }
-
-  function paintHudRing(todayMins, target) {
-    var hudRing = $("hud-ring");
-    var hudCirc = 87.96;
-    var wrap = $("hud-ring-wrap");
-    wrap.setAttribute("role", "img");
-    if (!target) {
-      hudRing.style.strokeDashoffset = String(hudCirc);
-      hudRing.setAttribute("stroke", "#b84e2a");
-      wrap.setAttribute("aria-label", i18n.t("dailyNeedGoal"));
-      return;
-    }
-    var ratio = Math.min(1, todayMins / target);
-    hudRing.style.strokeDashoffset = String(hudCirc * (1 - ratio));
-    hudRing.setAttribute("stroke", todayMins >= target ? "#1f6b45" : "#b84e2a");
-    wrap.setAttribute("aria-label", i18n.t("dailyLine", { done: todayMins, target: target }));
-  }
-
-  function questCopy(quest) {
-    if (quest.id === "study30") {
-      return { name: i18n.t("questStudy"), how: i18n.t("questStudyHow", { current: Math.min(quest.current, quest.target) }) };
-    }
-    if (quest.id === "twoSubjects") {
-      return { name: i18n.t("questTwo"), how: i18n.t("questTwoHow", { current: Math.min(quest.current, quest.target) }) };
-    }
-    if (!quest.subject) return { name: i18n.t("questWeak"), how: i18n.t("questWeakNeed") };
-    return { name: i18n.t("questWeak"), how: i18n.t("questWeakHow", { subject: quest.subject }) };
-  }
-
-  function renderQuests(status) {
-    var rows = status || stats.questStatus(entries, new Date());
-    $("quest-list").innerHTML = rows.map(function (quest) {
-      var copy = questCopy(quest);
-      var just = popIds.indexOf(quest.id) !== -1;
-      return '<li class="quest' + (quest.done ? " is-done" : "") + (just ? " is-just-done" : "") + '">' +
-        '<span class="check" aria-hidden="true">' + (quest.done ? "✓" : "") + "</span>" +
-        "<div><h3>" + escapeHtml(copy.name) + "</h3><p>" + escapeHtml(copy.how) + "</p></div>" +
-        '<span class="quest-reward">' + escapeHtml(quest.done ? i18n.t("questDone") : i18n.t("questReward", { n: quest.reward })) + "</span></li>";
-    }).join("");
-  }
-
-  function renderRecap() {
-    var recap = stats.weeklyRecap(entries, new Date(), questState);
-    if (!recap.minutes) {
-      $("recap").innerHTML = '<p class="lede">' + escapeHtml(i18n.t("recapEmpty")) + "</p>";
-      return;
-    }
-    var lines = [i18n.t("recapMinutes", { amount: durationPhrase(recap.minutes) })];
-    if (recap.bestDay) lines.push(i18n.t("recapBest", { when: formatWhen(recap.bestDay.iso), amount: durationPhrase(recap.bestDay.minutes) }));
-    if (recap.topSubject) lines.push(i18n.t("recapTop", { subject: recap.topSubject.subject, amount: durationPhrase(recap.topSubject.minutes) }));
-    lines.push(i18n.t("recapXP", { n: recap.xp }));
-    $("recap").innerHTML = '<ul class="recap-list">' + lines.map(function (line) {
-      return "<li>" + escapeHtml(line) + "</li>";
-    }).join("") + "</ul>";
-  }
-
-  function dueCards() {
-    var iso = stats.toISODate(new Date());
-    return cards.filter(function (card) {
-      return stats.isCardDue(card, iso);
-    }).sort(function (a, b) {
-      if (a.due !== b.due) return a.due < b.due ? -1 : 1;
-      return (a.createdAt || 0) - (b.createdAt || 0);
-    });
-  }
-
-  function renderReview() {
-    var due = dueCards();
-    var iso = stats.toISODate(new Date());
-    var upcoming = cards.slice().sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; })[0];
-    if (!due.length) {
-      $("review-count").textContent = i18n.t("reviewNone");
-      $("review-empty").hidden = false;
-      $("review-empty").textContent = upcoming && upcoming.due > iso ? i18n.t("reviewNext", { when: formatWhen(upcoming.due) }) : i18n.t("reviewNone");
-      $("review-card").hidden = true;
-      $("home-review-meta").textContent = $("review-empty").textContent;
-      reviewId = null;
-    } else {
-      $("review-count").textContent = due.length === 1 ? i18n.t("reviewLeftOne") : i18n.t("reviewLeft", { n: due.length });
-      $("home-review-meta").textContent = $("review-count").textContent;
-      $("review-empty").hidden = true;
-      $("review-card").hidden = false;
-      if (!reviewId || !due.some(function (card) { return card.id === reviewId; })) {
-        reviewId = due[0].id;
-        reviewOpen = false;
-      }
-      var card = due.filter(function (item) { return item.id === reviewId; })[0];
-      $("review-question").textContent = card.question;
-      $("review-answer").textContent = card.answer;
-      $("review-answer").hidden = !reviewOpen;
-      $("review-answer-label").hidden = !reviewOpen;
-      $("review-show").hidden = reviewOpen;
-      $("review-right").hidden = !reviewOpen;
-      $("review-wrong").hidden = !reviewOpen;
-    }
-    if (!cards.length) {
-      $("review-all").innerHTML = '<p class="lede">' + escapeHtml(i18n.t("reviewAllEmpty")) + "</p>";
-      return;
-    }
-    var sorted = cards.slice().sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
-    $("review-all").innerHTML = sorted.map(function (card) {
-      return '<article class="review-row"><h3>' + escapeHtml(card.question) + '</h3><p class="meta">' + escapeHtml(i18n.t("cardMeta", { when: formatWhen(card.due) })) + "</p></article>";
-    }).join("");
-  }
-
-  function answerCard(correct) {
-    var iso = stats.toISODate(new Date());
-    cards = cards.map(function (card) {
-      if (card.id !== reviewId) return card;
-      var next = stats.scheduleReview(correct, card.box || 0, iso);
-      return { id: card.id, question: card.question, answer: card.answer, box: next.box, due: next.due, createdAt: card.createdAt };
-    });
-    reviewId = null;
-    reviewOpen = false;
-    try {
-      store.writeJSON(store.KEYS.cards, cards);
-    } catch (err) {
-      $("review-count").textContent = i18n.t("storageFull");
-    }
-    renderReview();
-  }
-
-  function openQuiz() {
-    var i;
-    for (i = 1; i <= 3; i += 1) {
-      $("quiz-q-" + i).value = "";
-      $("quiz-a-" + i).value = "";
-    }
-    $("quiz-error").textContent = "";
-    $("quiz-offer").hidden = false;
-    $("quiz-q-1").focus();
-  }
-
-  function closeQuiz() {
-    $("quiz-offer").hidden = true;
-    quizWaiting = false;
-  }
-
-  function offerQuiz() {
-    if (!$("level-up").hidden) {
-      quizWaiting = true;
-      return;
-    }
-    openQuiz();
-  }
-
-
-  /* Bridge for the AI Coach (coach-ai.js): read-only numbers, and a way to add flashcards. */
-  window.TenketsuApp = {
-    snapshot: function () {
-      var now = new Date();
-      var weak = stats.weakestSubject(entries), quiet = stats.neglectedSubject(entries, now);
-      var subjects = {};
-      entries.forEach(function (e) { subjects[e.subject] = (subjects[e.subject] || 0) + (Number(e.minutes) || 0); });
-      return {
-        goalHours: goalHours, weekMinutes: stats.weekMinutes(entries, now), subjects: subjects,
-        weakest: weak ? weak.subject : null, quiet: quiet ? quiet.subject : null,
-        topics: entries.slice(0, 12).map(function (e) { return { subject: e.subject, topic: e.topic, confidence: e.confidence }; }),
-        lang: i18n.current ? i18n.current() : "en"
-      };
-    },
-    addCards: function (list) {
-      var iso = stats.toISODate(new Date());
-      var made = (list || []).filter(function (c) { return c && c.question && c.answer && !stats.looksLikeJunk(c.question); }).map(function (c, i) {
-        return { id: "card-" + Date.now().toString(36) + "-ai" + i, question: String(c.question).slice(0, 200), answer: String(c.answer).slice(0, 300), box: 0, due: iso, createdAt: Date.now() + i };
+      var ctx = beep.ctx || (beep.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      var notes = kind === "big" ? [523, 659, 784, 1047] : [660, 880];
+      notes.forEach(function (f, i) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = "triangle"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + i * 0.09);
+        g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + i * 0.09 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.09 + 0.25);
+        o.connect(g).connect(ctx.destination);
+        o.start(ctx.currentTime + i * 0.09); o.stop(ctx.currentTime + i * 0.09 + 0.3);
       });
-      if (!made.length) return 0;
-      cards = cards.concat(made);
-      try { store.writeJSON(store.KEYS.cards, cards); } catch (err) { cards = cards.slice(0, cards.length - made.length); return 0; }
-      renderAll();
-      return made.length;
-    }
-  };
+    } catch (e) { /* no sound, no problem */ }
+  }
 
-  function saveCardsFromQuiz() {
-    var iso = stats.toISODate(new Date());
-    var made = [];
-    var i;
-    for (i = 1; i <= 3; i += 1) {
-      var question = $("quiz-q-" + i).value.trim();
-      var answer = $("quiz-a-" + i).value.trim();
-      if (!question && !answer) continue;
-      if (!question || !answer) return { ok: false, code: "quizNeed" };
-      if (stats.looksLikeJunk(question) || stats.looksLikeJunk(answer)) return { ok: false, code: "quizJunk" };
-      made.push({
-        id: "card-" + Date.now().toString(36) + "-" + i + "-" + Math.random().toString(36).slice(2, 6),
-        question: question,
-        answer: answer,
-        box: 0,
-        due: iso,
-        createdAt: Date.now() + i
+  function confetti() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    var c = $("fx"), ctx = c.getContext("2d");
+    c.width = innerWidth; c.height = innerHeight;
+    var bits = [];
+    for (var i = 0; i < 140; i += 1) {
+      bits.push({ x: innerWidth / 2, y: innerHeight * 0.35, vx: (Math.random() - 0.5) * 16, vy: Math.random() * -14 - 4,
+        s: 4 + Math.random() * 6, r: Math.random() * 6, c: COLORS[i % 5], life: 0 });
+    }
+    (function frame() {
+      ctx.clearRect(0, 0, c.width, c.height);
+      var alive = false;
+      bits.forEach(function (b) {
+        b.life += 1; b.vy += 0.45; b.vx *= 0.99; b.x += b.vx; b.y += b.vy; b.r += 0.2;
+        if (b.y < c.height + 20 && b.life < 160) alive = true;
+        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c;
+        ctx.fillRect(-b.s / 2, -b.s / 4, b.s, b.s / 2); ctx.restore();
       });
-    }
-    if (!made.length) return { ok: false, code: "quizEmpty" };
-    cards = cards.concat(made);
-    try {
-      store.writeJSON(store.KEYS.cards, cards);
-    } catch (err) {
-      cards = cards.slice(0, cards.length - made.length);
-      return { ok: false, code: "storageFull" };
-    }
-    return { ok: true };
+      if (alive) requestAnimationFrame(frame); else ctx.clearRect(0, 0, c.width, c.height);
+    })();
   }
 
-  function noteProgress(levelBefore) {
-    armSounds = true;
-    renderAll();
-    armSounds = false;
-    if (levelNow() > levelBefore) showLevelUp(levelNow());
-    else playQuestSound();
+  function flyXP(amount, fromEl) {
+    var r = (fromEl || $("level-num")).getBoundingClientRect();
+    var el = document.createElement("div");
+    el.className = "xp-fly"; el.textContent = "+" + amount + " XP";
+    el.style.left = r.left + "px"; el.style.top = r.top + "px";
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 1300);
   }
 
+  /* ---------------- navigation ---------------- */
+  function show(view) {
+    if (!$("view-" + view)) view = "home";
+    document.querySelectorAll(".view").forEach(function (v) { v.classList.toggle("active", v.id === "view-" + view); });
+    document.querySelectorAll(".tab").forEach(function (b) {
+      var on = b.dataset.view === view;
+      b.classList.toggle("active", on);
+      if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    });
+    if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
+    window.scrollTo({ top: 0 });
+    if (view === "home" && chart) chart.resize();
+  }
+  document.querySelectorAll(".tab").forEach(function (b) { b.addEventListener("click", function () { show(b.dataset.view); }); });
+
+  /* ---------------- derived numbers ---------------- */
+  function syncFreeze() {
+    var next = S.streakWithFreeze(entries, today(), freezeState);
+    var changed = next.bank !== freezeState.bank || next.awarded !== freezeState.awarded || next.bridged.join() !== freezeState.bridged.join();
+    freezeState = { bank: next.bank, awarded: next.awarded, bridged: next.bridged };
+    if (changed) save(store.KEYS.freeze, freezeState);
+    return next.streak;
+  }
+
+  // Claim XP for quests finished today (once each).
+  function syncQuests() {
+    var iso = todayIso();
+    var status = S.questStatus(entries, today());
+    var claimed = (questState.days[iso] || []).slice();
+    var fresh = status.filter(function (q) { return q.done && claimed.indexOf(q.id) === -1; });
+    if (fresh.length) {
+      questState.days[iso] = claimed.concat(fresh.map(function (q) { return q.id; }));
+      save(store.KEYS.quests, questState);
+      if (userActed) {
+        fresh.forEach(function (q, i) { setTimeout(function () { toast(t("questDone", { xp: q.reward })); flyXP(q.reward); }, 900 + i * 1200); });
+        beep("big");
+      }
+    }
+    return { status: status, fresh: fresh.map(function (q) { return q.id; }) };
+  }
+
+  function xpNow() { return S.totalXP(entries, S.bonusXP(entries, questState)); }
+
+  /* ---------------- TODAY ---------------- */
+  function renderHome(streak, quests) {
+    var now = today(), iso = todayIso(), hr = now.getHours();
+    $("today-date").textContent = now.toLocaleDateString(i18n.dateLocale(), { weekday: "long", day: "numeric", month: "long" });
+    $("greet").textContent = t(hr < 5 ? "gNight" : hr < 12 ? "gMorning" : hr < 17 ? "gAfternoon" : hr < 22 ? "gEvening" : "gNight");
+
+    $("streak-num").textContent = streak;
+    $("streak-pill").classList.toggle("lit", streak > 0);
+    var xp = xpNow(), level = S.levelFromXP(xp);
+    $("level-num").textContent = level;
+    $("xp-text").textContent = S.xpIntoLevel(xp) + " / " + S.XP_PER_LEVEL;
+    $("xp-bar").style.width = (S.xpIntoLevel(xp) / S.XP_PER_LEVEL) * 100 + "%";
+    if (lastLevel !== null && level > lastLevel && userActed) levelUp(level);
+    lastLevel = level;
+
+    // Today ring
+    var todayMin = S.minutesOnDate(entries, iso);
+    var target = S.dailyTargetMinutes(goalHours) || 30;
+    var C = 2 * Math.PI * 50, ring = $("today-ring");
+    ring.style.strokeDasharray = C;
+    ring.style.strokeDashoffset = C * (1 - Math.min(1, todayMin / target));
+    $("today-min").textContent = todayMin;
+    $("today-target").textContent = goalHours ? t("todayTarget", { n: target }) : t("todayNoGoal");
+
+    // Smart plan
+    var next = smart.nextBest(entries, goalHours, now);
+    if (!next) {
+      $("next-subject").textContent = t("nextEmpty");
+      $("next-why").textContent = t("nextEmptyWhy");
+      $("next-start-text").textContent = t("startFocus", { n: 25 });
+    } else {
+      $("next-subject").textContent = next.subject;
+      var why = next.reason === "neglect" ? t("whyNeglect", { s: next.subject, d: next.days })
+        : next.reason === "weak" ? t("whyWeak", { s: next.subject, a: next.average.toFixed(1) })
+        : t("whyBalance", { s: next.subject });
+      $("next-why").textContent = why + (next.topic ? "  " + t("topicTry", { t: next.topic }) : "");
+      $("next-start-text").textContent = t("startFocus", { n: next.minutes });
+    }
+    $("next-card").dataset.subject = next ? next.subject : "";
+    $("next-card").dataset.topic = next ? next.topic : "";
+    $("next-card").dataset.minutes = next ? next.minutes : 25;
+
+    renderAlerts();
+    renderWeek();
+    renderChart();
+    renderWeak();
+    renderQuests(quests);
+    renderSubjects();
+  }
+
+  // F6 — two alerts that follow the data and vanish when no longer true.
   function renderAlerts() {
-    // Two alerts, and only while they are still true.
-    // If several subjects are quiet, show the one that has waited longest.
-    var now = new Date();
-    var neglected = stats.neglectedSubject(entries, now);
-    var gap = stats.goalGap(stats.weekMinutes(entries, now), goalHours);
-    var blocks = [];
+    var box = $("alerts"), html = "";
+    var neglected = S.neglectedSubject(entries, today());
     if (neglected) {
-      var sentence = neglected.days === 1
-        ? i18n.t("alertDateOne", { subject: neglected.subject })
-        : i18n.t("alertDate", { subject: neglected.subject, days: neglected.days });
-      blocks.push('<p class="alert alert-date">' + escapeHtml(sentence) + "</p>");
+      html += '<div class="alert date"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg><p>' +
+        t("alertNeglect", { s: esc(neglected.subject), d: neglected.days }) + "</p></div>";
     }
+    var week = S.weekMinutes(entries, today());
+    var gap = S.goalGap(week, goalHours);
     if (gap) {
-      blocks.push(
-        '<p class="alert alert-goal">' + escapeHtml(i18n.t("alertGoal", { amount: durationPhrase(gap.shortMinutes) })) + "</p>"
-      );
+      html += '<div class="alert goal"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg><p>' +
+        t("alertGoal", { h: hours(gap.shortMinutes) }) + "</p></div>";
+    } else if (goalHours && entries.length) {
+      html += '<div class="alert win"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg><p>' + t("alertDone", { h: hours(week) }) + "</p></div>";
     }
-    if (!blocks.length) {
-      blocks.push('<p class="alert alert-ok">' + escapeHtml(i18n.t("noAlerts")) + "</p>");
-    }
-    $("alerts").innerHTML = blocks.join("");
+    box.innerHTML = html;
   }
 
-  function durationPhrase(total) {
-    return i18n.duration(total);
-  }
+  // F5 — weekly goal and progress
+  function renderWeek() {
+    var now = today(), win = S.weekWindow(now), week = S.weekMinutes(entries, now);
+    $("week-range").textContent = fmtDate(win.start, { day: "numeric", month: "short" }) + " – " + fmtDate(win.end, { day: "numeric", month: "short" });
+    $("week-hours").textContent = hours(week);
+    var p = S.progress(week, goalHours);
+    $("week-of").textContent = goalHours ? t("weekOf", { g: hours(Math.round(goalHours * 60)) }) : t("weekNoGoal");
+    $("goal-bar").style.width = p ? Math.min(100, p.percent) + "%" : "0%";
+    $("goal-line").textContent = p ? t("goalLine", { p: p.percent }) : t("goalSet");
+    if (document.activeElement !== $("goal-input")) $("goal-input").value = goalHours ? hours(Math.round(goalHours * 60)) : "";
 
-  function renderDashboard() {
-    var now = new Date();
-    var mins = stats.weekMinutes(entries, now);
-    var weekRows = stats.entriesInWeek(entries, now);
-    $("week-hours").textContent = durationPhrase(mins);
-    $("week-sub").textContent = weekRows.length
-      ? (weekRows.length === 1
-        ? i18n.t("weekSubOne", { mins: mins })
-        : i18n.t("weekSubMany", { mins: mins, count: weekRows.length }))
-      : i18n.t("weekNone");
-
-    var bar = $("goal-bar");
-    var prog = stats.progress(mins, goalHours);
-    if (!prog) {
-      $("goal-fill").style.width = "0%";
-      bar.setAttribute("aria-valuenow", "0");
-      bar.classList.remove("is-over");
-      $("goal-caption").textContent = i18n.t("goalEmpty");
-    } else {
-      var width = Math.min(100, Math.max(0, prog.percent));
-      $("goal-fill").style.width = width + "%";
-      bar.setAttribute("aria-valuenow", String(width));
-      var reached = prog.weekMinutes >= prog.goalMinutes;
-      bar.classList.toggle("is-over", reached);
-      var phrase = { done: durationPhrase(prog.weekMinutes), goal: durationPhrase(prog.goalMinutes) };
-      $("goal-caption").textContent = reached ? i18n.t("goalReached", phrase) : i18n.t("goalProgress", phrase);
-    }
-
-    var subjectRows = stats.subjectHours(weekRows);
-    renderChart(subjectRows);
-    $("subject-summary").textContent = subjectRows.map(function (row) {
-      return row.subject + " " + durationPhrase(row.minutes);
-    }).join(" · ");
-
-    var weak = stats.weakestSubject(entries);
-    if (!weak) {
-      $("weak-name").textContent = "—";
-      $("weak-meta").textContent = i18n.t("weakEmpty");
-    } else {
-      var average = Math.round(weak.average * 10) / 10;
-      var averageText = Math.round(average * 10) % 10 === 0 ? String(Math.round(average)) : average.toFixed(1);
-      $("weak-name").textContent = weak.subject;
-      $("weak-meta").textContent = i18n.t("weakMeta", { avg: averageText }) + (weak.onlyOne ? i18n.t("weakOnly") : "");
-    }
-  }
-
-  function renderChart(rows) {
-    var empty = $("chart-empty");
-    var box = $("chart-box");
-    if (!$("view-home").classList.contains("active")) return;
-    if (!rows.length || typeof Chart === "undefined") {
-      if (chart) {
-        chart.destroy();
-        chart = null;
-      }
-      box.hidden = true;
-      empty.hidden = false;
-      empty.textContent = rows.length ? i18n.t("chartMissing") : i18n.t("chartEmpty");
-      return;
-    }
-    empty.hidden = true;
-    box.hidden = false;
-    if (chart) chart.destroy();
-    chart = new Chart($("subject-chart"), {
-      type: "bar",
-      data: {
-        labels: rows.map(function (row) { return row.subject; }),
-        datasets: [{
-          label: "Hours",
-          data: rows.map(function (row) { return row.minutes / 60; }),
-          backgroundColor: ["#1f4f4a", "#b84e2a", "#c4922a", "#3d6b8c", "#6b4c7a", "#3f6b4e"],
-          borderRadius: 8,
-          maxBarThickness: 48
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              label: function (item) {
-                return " " + durationPhrase(rows[item.dataIndex].minutes);
-              }
-            }
-          }
-        },
-        scales: {
-          y: { beginAtZero: true, title: { display: true, text: i18n.t("hoursAxis") } },
-          x: { grid: { display: false } }
-        }
-      }
-    });
-  }
-
-  function renderSubjectOptions() {
-    var select = $("filter-subject");
-    var options = stats.subjectOptions(entries);
-    var html = '<option value="all">' + escapeHtml(i18n.t("filterAll")) + "</option>";
-    options.forEach(function (option) {
-      html += '<option value="' + escapeHtml(option.value) + '">' + escapeHtml(option.label) + "</option>";
-    });
-    select.innerHTML = html;
-    var stillThere = filter.subject === "all" || options.some(function (option) {
-      return option.value === filter.subject;
-    });
-    if (!stillThere) filter.subject = "all";
-    select.value = filter.subject;
-  }
-
-  function matchingEntries() {
-    return stats.sortNewest(stats.filterEntries(entries, filter));
-  }
-
-  function renderHistory() {
-    var list = $("history-list");
-    var rangeBackwards = filter.from && filter.to && filter.from > filter.to;
-    $("filter-error").textContent = rangeBackwards ? i18n.t("rangeError") : "";
-    var sorted = rangeBackwards ? [] : matchingEntries();
-    if (!entries.length) {
-      $("history-count").textContent = i18n.t("historyEmpty");
-    } else if (sorted.length === entries.length && !rangeBackwards) {
-      $("history-count").textContent = sorted.length === 1 ? i18n.t("historyNewestOne") : i18n.t("historyNewestMany", { n: sorted.length });
-    } else {
-      $("history-count").textContent = i18n.t("historyMatch", { shown: sorted.length, total: entries.length });
-    }
-    if (!sorted.length) {
-      list.innerHTML = "";
-      return;
-    }
-    list.innerHTML = sorted.map(function (entry) {
-      var deleteLabel = pendingDeleteId === entry.id ? i18n.t("deleteConfirm") : i18n.t("delete");
-      return (
-        '<article class="entry">' +
-          '<div class="entry-top"><h3>' + escapeHtml(entry.subject) + " · " + escapeHtml(entry.topic) + "</h3></div>" +
-          '<p class="meta">' + escapeHtml(i18n.t("sessionMeta", {
-            when: formatWhen(entry.date),
-            minutes: entry.minutes,
-            confidence: entry.confidence
-          })) + "</p>" +
-          '<div class="entry-actions">' +
-            '<button type="button" class="btn btn-small btn-ghost" data-action="edit" data-id="' + escapeHtml(entry.id) + '">' + escapeHtml(i18n.t("edit")) + "</button>" +
-            '<button type="button" class="btn btn-small btn-danger" data-action="delete" data-id="' + escapeHtml(entry.id) + '">' + escapeHtml(deleteLabel) + "</button>" +
-          "</div>" +
-        "</article>"
-      );
+    var marks = S.dayMarks(entries, now);
+    var top = Math.max(S.dailyTargetMinutes(goalHours) || 30, Math.max.apply(null, marks.map(function (m) { return m.minutes; })));
+    $("days").innerHTML = marks.map(function (m) {
+      var h = m.minutes ? Math.max(8, (m.minutes / top) * 100) : 4;
+      return '<div class="day' + (m.counted ? " on" : "") + (m.iso === win.end ? " today" : "") + '" title="' + m.minutes + ' min">' +
+        '<i style="height:' + h + '%"></i><span>' + fmtDate(m.iso, { weekday: "narrow" }) + "</span></div>";
     }).join("");
   }
 
-  function showView(name) {
-    Array.prototype.forEach.call(document.querySelectorAll(".view"), function (view) {
-      view.classList.toggle("active", view.id === "view-" + name);
-    });
-    Array.prototype.forEach.call(document.querySelectorAll(".nav button"), function (tab) {
-      var on = tab.getAttribute("data-view") === name;
-      tab.classList.toggle("active", on);
-      if (on) tab.setAttribute("aria-current", "page");
-      else tab.removeAttribute("aria-current");
-    });
-    if (name === "home") renderDashboard();
-  }
-
-  function setEditMode(on) {
-    $("form-title").textContent = on ? i18n.t("editTitle") : i18n.t("logTitle");
-    $("save-button").textContent = on ? i18n.t("saveChanges") : i18n.t("addSession");
-    $("cancel-edit").hidden = !on;
-  }
-
-  function startEdit(id) {
-    var entry = null;
-    entries.forEach(function (item) {
-      if (item.id === id) entry = item;
-    });
-    if (!entry) return;
-    editingId = id;
-    $("date").value = entry.date;
-    $("subject").value = entry.subject;
-    $("topic").value = entry.topic;
-    $("minutes").value = String(entry.minutes);
-    confidence = entry.confidence;
-    paintConfidence();
-    showErrors({});
-    $("form-status").textContent = "";
-    setEditMode(true);
-    showView("log");
-    $("subject").focus();
-  }
-
-  function cancelEdit() {
-    editingId = null;
-    resetForm();
-    setEditMode(false);
-  }
-
-  function readForm() {
-    return {
-      date: $("date").value,
-      subject: $("subject").value,
-      topic: $("topic").value,
-      minutes: $("minutes").value,
-      confidence: confidence
+  function renderChart() {
+    var rows = S.subjectHours(entries);
+    $("subject-legend").innerHTML = rows.length
+      ? rows.map(function (r) { return '<li><i style="background:' + subjectColor(r.subject) + '"></i>' + esc(r.subject) + ' <span class="muted">' + hours(r.minutes) + " h</span></li>"; }).join("")
+      : '<li class="muted">' + t("chartEmpty") + "</li>";
+    if (!window.Chart) return;
+    var data = {
+      labels: rows.map(function (r) { return r.subject; }),
+      datasets: [{ data: rows.map(function (r) { return Number(hours(r.minutes)); }),
+        backgroundColor: rows.map(function (r) { return subjectColor(r.subject); }), borderRadius: 6, borderSkipped: false, barThickness: 18 }]
     };
+    if (chart) { chart.data = data; chart.update(); return; }
+    Chart.defaults.color = "#8f99bd";
+    Chart.defaults.font.family = "Inter, system-ui, sans-serif";
+    chart = new Chart($("subject-chart"), {
+      type: "bar", data: data,
+      options: {
+        indexAxis: "y", responsive: true, maintainAspectRatio: false, layout: { padding: { left: 4, right: 8 } },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { return " " + c.raw + " h"; } } } },
+        scales: { x: { grid: { color: "#1f2745" }, ticks: { callback: function (v) { return v + "h"; } } }, y: { grid: { display: false }, ticks: { padding: 6, font: { size: 12 } } } }
+      }
+    });
   }
 
+  function renderWeak() {
+    var weak = S.weakestSubject(entries);
+    $("weak-subject").textContent = weak ? weak.subject : "—";
+    $("weak-dots").innerHTML = weak ? [1, 2, 3, 4, 5].map(function (n) { return '<i class="' + (n <= Math.round(weak.average) ? "on" : "") + '"></i>'; }).join("") : "";
+    $("weak-line").textContent = !weak ? t("weakNone") : weak.onlyOne ? t("weakOnly")
+      : t("weakLine", { a: weak.average.toFixed(1), m: i18n.duration(weak.minutes) });
+  }
+
+  function renderQuests(q) {
+    $("quests").innerHTML = q.status.map(function (quest) {
+      var name = quest.id === "reviseWeak" ? (quest.subject ? t("q_reviseWeak", { s: esc(quest.subject) }) : t("q_reviseWeakNone")) : t("q_" + quest.id);
+      var pct = Math.min(100, (quest.current / quest.target) * 100);
+      return '<li class="quest' + (quest.done ? " done" : "") + (q.fresh.indexOf(quest.id) !== -1 ? " pop" : "") + '">' +
+        '<span class="tick">' + (quest.done ? '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>' : "") + "</span>" +
+        '<div><div class="q-name">' + name + '</div><div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
+        '<span class="rw">+' + quest.reward + "</span></li>";
+    }).join("");
+  }
+
+  function spark(series, color) {
+    if (series.length < 2) return '<svg class="spark" viewBox="0 0 100 34"><line x1="0" y1="17" x2="100" y2="17" stroke="' + color + '" stroke-dasharray="3 4" opacity=".5"/></svg>';
+    var pts = series.map(function (v, i) { return (i / (series.length - 1)) * 96 + 2 + "," + (32 - ((v - 1) / 4) * 28); });
+    return '<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none"><polyline points="' + pts.join(" ") + '" stroke="' + color + '" fill="none"/>' +
+      '<circle cx="' + pts[pts.length - 1].split(",")[0] + '" cy="' + pts[pts.length - 1].split(",")[1] + '" r="3" fill="' + color + '" stroke="none"/></svg>';
+  }
+
+  function renderSubjects() {
+    var list = smart.subjectHealth(entries, today());
+    $("subjects").innerHTML = list.length ? list.map(function (h) {
+      var color = subjectColor(h.subject);
+      var last = h.daysSince === 0 ? t("lastToday") : h.daysSince === 1 ? t("lastOne") : t("lastDays", { d: h.daysSince });
+      return '<div class="subj"><div class="subj-top"><b>' + esc(h.subject) + '</b><span class="trend ' + h.trend + '">' +
+        t(h.trend === "up" ? "tUp" : h.trend === "down" ? "tDown" : "tFlat") + "</span></div>" + spark(h.series, color) +
+        "<p>" + h.average.toFixed(1) + "/5 · " + i18n.duration(h.minutes) + " · " + last + "</p></div>";
+    }).join("") : '<p class="muted small">' + t("subjEmpty") + "</p>";
+  }
+
+  function levelUp(level) {
+    $("levelup-num").textContent = level;
+    $("levelup").hidden = false;
+    confetti(); beep("big");
+    $("levelup-ok").focus();
+  }
+  $("levelup-ok").addEventListener("click", function () { $("levelup").hidden = true; });
+
+  /* goal form */
+  $("goal-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var r = S.validateGoal($("goal-input").value);
+    $("goal-input").setAttribute("aria-invalid", String(!r.ok));
+    $("goal-error").textContent = r.ok ? "" : t(r.code);
+    if (!r.ok) return;
+    goalHours = r.hours;
+    save(store.KEYS.goal, goalHours);
+    $("goal-input").blur();
+    userActed = true;
+    toast(t("goalSaved"));
+    render();
+  });
+
+  $("next-start").addEventListener("click", function () {
+    var d = $("next-card").dataset;
+    openFocus(d.subject || "", d.topic || "", Number(d.minutes) || 25);
+  });
+  $("next-log").addEventListener("click", function () {
+    var d = $("next-card").dataset;
+    resetForm();
+    $("f-subject").value = d.subject || "";
+    $("f-topic").value = d.topic || "";
+    show("log");
+    $(d.subject ? "f-minutes" : "f-subject").focus();
+  });
+
+  /* ---------------- LOG (F1) ---------------- */
+  var FIELDS = ["date", "subject", "topic", "minutes", "confidence"];
+
+  function setConfidence(n) {
+    document.querySelectorAll('#conf input').forEach(function (r) { r.checked = Number(r.value) === Number(n); });
+  }
+  function getConfidence() {
+    var c = document.querySelector('#conf input:checked');
+    return c ? c.value : "";
+  }
+  function clearErrors() {
+    FIELDS.forEach(function (f) {
+      $("e-" + f).textContent = "";
+      var input = $("f-" + f);
+      if (input) input.removeAttribute("aria-invalid");
+    });
+  }
   function resetForm() {
     $("entry-form").reset();
-    $("date").value = stats.toISODate(new Date());
-    confidence = null;
-    paintConfidence();
-    showErrors({});
+    $("edit-id").value = "";
+    $("f-date").value = todayIso();
+    $("f-date").max = todayIso();
+    $("save-btn").textContent = t("saveSession");
+    $("cancel-edit").hidden = true;
+    $("form-status").textContent = "";
+    $("quick-input").value = "";
+    $("quick-msg").textContent = t("quickHint");
+    document.querySelector(".quick").classList.remove("filled");
+    clearErrors();
   }
 
-  $("entry-form").addEventListener("submit", function (event) {
-    event.preventDefault();
-    canBeep = true;
-    var result = stats.validateEntryFields(readForm(), new Date());
-    showErrors(result.errors);
-    if (!result.ok) {
+  function addEntry(value) {
+    var entry = {
+      id: "s-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      date: value.date, subject: value.subject, topic: value.topic, minutes: value.minutes, confidence: value.confidence,
+      createdAt: Date.now()
+    };
+    entries.push(entry);
+    if (!save(store.KEYS.entries, entries)) { entries.pop(); return null; }
+    return entry;
+  }
+
+  $("entry-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    clearErrors();
+    var r = S.validateEntryFields({
+      date: $("f-date").value, subject: $("f-subject").value, topic: $("f-topic").value,
+      minutes: $("f-minutes").value, confidence: getConfidence()
+    }, today());
+    if (!r.ok) {
+      var first = null;
+      FIELDS.forEach(function (f) {
+        if (!r.errors[f]) return;
+        $("e-" + f).textContent = t(r.errors[f]);
+        var input = $("f-" + f);
+        if (input) input.setAttribute("aria-invalid", "true");
+        if (!first) first = input || document.querySelector("#conf input");
+      });
+      if (first) first.focus();
       $("form-status").textContent = "";
       return;
     }
-    var levelBefore = levelNow();
-    var isNew = !editingId;
-    if (editingId) {
-      entries = entries.map(function (entry) {
-        if (entry.id !== editingId) return entry;
-        return {
-          id: entry.id,
-          date: result.value.date,
-          subject: result.value.subject,
-          topic: result.value.topic,
-          minutes: result.value.minutes,
-          confidence: result.value.confidence,
-          createdAt: entry.createdAt
-        };
-      });
-      cancelEdit();
-      persist();
-      $("form-status").textContent = i18n.t("savedStatus");
-    } else {
-      entries.push({
-        id: "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
-        date: result.value.date,
-        subject: result.value.subject,
-        topic: result.value.topic,
-        minutes: result.value.minutes,
-        confidence: result.value.confidence,
-        createdAt: Date.now()
-      });
-      resetForm();
-      persist();
-      $("form-status").textContent = i18n.t("addedStatus");
-    }
-    noteProgress(levelBefore);
-    if (isNew) offerQuiz();
-  });
-
-  $("cancel-edit").addEventListener("click", cancelEdit);
-
-  $("history-list").addEventListener("click", function (event) {
-    var button = event.target.closest("[data-action]");
-    if (!button) return;
-    var id = button.getAttribute("data-id");
-    if (button.getAttribute("data-action") === "edit") {
-      startEdit(id);
-      return;
-    }
-    if (pendingDeleteId === id) {
-      var levelBeforeDelete = levelNow();
-      entries = entries.filter(function (entry) { return entry.id !== id; });
-      pendingDeleteId = null;
-      clearTimeout(deleteTimer);
-      if (editingId === id) cancelEdit();
-      persist();
-      noteProgress(levelBeforeDelete);
-      return;
-    }
-    pendingDeleteId = id;
-    clearTimeout(deleteTimer);
-    deleteTimer = setTimeout(function () {
-      pendingDeleteId = null;
-      renderHistory();
-    }, 4000);
-    renderHistory();
-  });
-
-  $("goal-form").addEventListener("submit", function (event) {
-    event.preventDefault();
-    var result = stats.validateGoal($("goal-hours").value);
-    if (!result.ok) {
-      $("goal-error").textContent = i18n.t(result.code);
-      return;
-    }
-    goalHours = result.hours;
-    $("goal-error").textContent = "";
-    try {
-      store.writeJSON(store.KEYS.goal, goalHours);
-    } catch (err) {
-      $("goal-error").textContent = i18n.t("goalSaveFail");
-      return;
-    }
-    $("goal-hours").value = String(goalHours);
-    renderAll();
-  });
-
-  $("filter-subject").addEventListener("change", function () {
-    filter.subject = $("filter-subject").value;
-    renderHistory();
-  });
-
-  $("filter-search").addEventListener("input", function () {
-    filter.q = $("filter-search").value;
-    renderHistory();
-  });
-
-  $("filter-from").addEventListener("change", function () {
-    filter.from = $("filter-from").value;
-    renderHistory();
-  });
-
-  $("filter-to").addEventListener("change", function () {
-    filter.to = $("filter-to").value;
-    renderHistory();
-  });
-
-  $("clear-filters").addEventListener("click", function () {
-    filter = { subject: "all", from: "", to: "", q: "" };
-    $("filter-search").value = "";
-    $("filter-from").value = "";
-    $("filter-to").value = "";
-    renderSubjectOptions();
-    renderHistory();
-  });
-
-  document.querySelector(".confidence").addEventListener("click", function (event) {
-    var button = event.target.closest("[data-confidence]");
-    if (!button) return;
-    confidence = Number(button.getAttribute("data-confidence"));
-    paintConfidence();
-  });
-
-  document.querySelector(".nav").addEventListener("click", function (event) {
-    var button = event.target.closest("[data-view]");
-    if (!button) return;
-    showView(button.getAttribute("data-view"));
-  });
-
-  $("level-up").addEventListener("click", function (event) {
-    if (event.target === $("level-up") || event.target.id === "level-up-close") closeLevelUp();
-  });
-
-  $("mute").addEventListener("click", function () {
-    muted = !muted;
-    try { store.writeJSON(store.KEYS.mute, muted); } catch (err) { /* the toggle still works this visit */ }
-    renderMute();
-  });
-
-  $("home-review-now").addEventListener("click", function () {
-    showView("review");
-    if (!$("review-show").hidden) $("review-show").focus();
-  });
-
-  $("review-show").addEventListener("click", function () {
-    reviewOpen = true;
-    renderReview();
-    $("review-right").focus();
-  });
-
-  $("review-right").addEventListener("click", function () { answerCard(true); });
-  $("review-wrong").addEventListener("click", function () { answerCard(false); });
-
-  $("quiz-form").addEventListener("submit", function (event) {
-    event.preventDefault();
-    var saved = saveCardsFromQuiz();
-    if (!saved.ok) {
-      $("quiz-error").textContent = i18n.t(saved.code);
-      return;
-    }
-    closeQuiz();
-    showView("review");
-    renderReview();
-    $("review-count").textContent = i18n.t("quizSaved") + " " + $("review-count").textContent;
-  });
-
-  $("quiz-skip").addEventListener("click", closeQuiz);
-
-  document.addEventListener("pointerdown", function () { canBeep = true; });
-  document.addEventListener("keydown", function (event) {
-    if (event.key !== "Escape") return;
-    if (!$("quiz-offer").hidden) {
-      closeQuiz();
-      return;
-    }
-    if (!$("level-up").hidden) closeLevelUp();
-  });
-
-  var coachBusy = false;
-  $("coach-ask").addEventListener("click", function () {
-    if (coachBusy) return;
-    coachBusy = true;
-    $("coach-ask").disabled = true;
-    $("coach-model").textContent = i18n.t("coachLoading");
-    var now = new Date();
-    var neglected = stats.neglectedSubject(entries, now);
-    var weak = stats.weakestSubject(entries);
-    var gap = stats.goalGap(stats.weekMinutes(entries, now), goalHours);
-    var facts = [];
-    if (weak) facts.push("Lowest confidence subject: " + weak.subject + ".");
-    if (neglected) facts.push(neglected.subject + " has not been studied for " + neglected.days + " days.");
-    if (gap) facts.push("Still short of the weekly goal by " + durationPhrase(gap.shortMinutes) + ".");
-    if (!facts.length) facts.push("The student is just getting started.");
-    var prompt = "Give one short practical study tip in one or two sentences. Do not give medical, health, or financial advice. " + facts.join(" ");
-    window.TenketsuCoach.askModel(prompt).then(function (text) {
-      if (!text || window.TenketsuCoach.looksUnsafe(text)) {
-        $("coach-model").textContent = i18n.t("coachFail");
-        return;
+    userActed = true;
+    var editId = $("edit-id").value;
+    if (editId) {
+      var idx = entries.findIndex(function (x) { return x.id === editId; });
+      if (idx !== -1) {
+        var before = entries[idx];
+        entries[idx] = Object.assign({}, before, r.value);
+        if (!save(store.KEYS.entries, entries)) { entries[idx] = before; return; }
       }
-      $("coach-model").textContent = text.slice(0, 500);
-    }, function () {
-      $("coach-model").textContent = i18n.t("coachFail");
-    }).then(function () {
-      coachBusy = false;
-      $("coach-ask").disabled = false;
-    });
+      resetForm();
+      toast(t("updated"));
+      render();
+      show("history");
+      return;
+    }
+    var added = addEntry(r.value);
+    if (!added) return;
+    resetForm();
+    $("form-status").className = "small ok";
+    $("form-status").textContent = t("saved", { xp: added.minutes });
+    flyXP(added.minutes, $("save-btn"));
+    beep();
+    render();
   });
+
+  $("cancel-edit").addEventListener("click", function () { resetForm(); show("history"); });
+
+  document.querySelectorAll("#minute-chips .chip").forEach(function (c) {
+    c.addEventListener("click", function () { $("f-minutes").value = c.dataset.min; $("e-minutes").textContent = ""; $("f-minutes").removeAttribute("aria-invalid"); });
+  });
+
+  function renderSubjectHelpers() {
+    var opts = S.subjectOptions(entries);
+    $("subject-list").innerHTML = opts.map(function (o) { return '<option value="' + esc(o.label) + '">'; }).join("");
+    $("subject-chips").innerHTML = opts.slice(0, 8).map(function (o) {
+      return '<button type="button" class="chip" data-subject="' + esc(o.label) + '">' + esc(o.label) + "</button>";
+    }).join("");
+    var sel = $("filter-subject"), cur = filter.subject;
+    sel.innerHTML = '<option value="all">' + t("allSubjects") + "</option>" + opts.map(function (o) {
+      return '<option value="' + esc(o.value) + '">' + esc(o.label) + "</option>";
+    }).join("");
+    sel.value = opts.some(function (o) { return o.value === cur; }) ? cur : "all";
+    filter.subject = sel.value;
+  }
+  $("subject-chips").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-subject]");
+    if (!b) return;
+    $("f-subject").value = b.dataset.subject; $("e-subject").textContent = ""; $("f-subject").removeAttribute("aria-invalid");
+    $("f-topic").focus();
+  });
+
+  // Quick add: "45 min maths triangles 4/5"
+  function quickFill() {
+    var text = $("quick-input").value.trim();
+    if (!text) return;
+    var got = smart.parseQuick(text, today(), S.subjectOptions(entries).map(function (o) { return o.label; }));
+    var filled = [];
+    if (got.subject) { $("f-subject").value = got.subject; filled.push(t("fSubject")); }
+    if (got.topic) { $("f-topic").value = got.topic; filled.push(t("fTopic")); }
+    if (got.minutes) { $("f-minutes").value = got.minutes; filled.push(t("fMinutes")); }
+    if (got.confidence) { setConfidence(got.confidence); filled.push("1–5"); }
+    if (got.date) { $("f-date").value = got.date; filled.push(t("fDate")); }
+    var card = document.querySelector(".quick");
+    if (!filled.length) { $("quick-msg").textContent = t("quickNone"); card.classList.remove("filled"); return; }
+    clearErrors();
+    card.classList.add("filled");
+    $("quick-msg").textContent = t("quickFilled", { f: filled.join(", ") });
+  }
+  $("quick-fill").addEventListener("click", quickFill);
+  $("quick-input").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); quickFill(); } });
+
+  /* ---------------- HISTORY (F2 F3 F4) ---------------- */
+  function renderHistory() {
+    $("history-count").textContent = t("countN", { n: entries.length });
+    var list = S.sortNewest(S.filterEntries(entries, filter));
+    var box = $("history");
+    var filtered = filter.q || filter.subject !== "all" || filter.from || filter.to;
+    $("filter-summary").textContent = entries.length ? t("filterSummary", { n: list.length, t: entries.length, h: i18n.duration(S.sumMinutes(list)) }) : "";
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><p>' + t(filtered ? "emptyFilter" : "emptyHistory") + "</p></div>";
+      return;
+    }
+    var html = "", lastDate = "";
+    list.forEach(function (e) {
+      if (e.date !== lastDate) {
+        var dayTotal = S.sumMinutes(list.filter(function (x) { return x.date === e.date; }));
+        html += '<div class="day-group"><span>' + fmtDate(e.date) + "</span><span>" + i18n.duration(dayTotal) + "</span></div>";
+        lastDate = e.date;
+      }
+      html += '<article class="entry" data-id="' + esc(e.id) + '"><span class="stripe" style="background:' + subjectColor(e.subject) + '"></span>' +
+        "<div><h4>" + esc(e.subject) + "</h4><p>" + esc(e.topic) + "</p></div>" +
+        '<div class="meta"><span class="mins">' + e.minutes + '<small class="muted"> min</small></span><span class="c" title="confidence">' + e.confidence + "/5</span>" +
+        '<span class="acts"><button class="icon-btn" data-act="edit" aria-label="' + t("edit") + " " + esc(e.subject) + '"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>' +
+        '<button class="icon-btn del" data-act="del" aria-label="' + t("del") + " " + esc(e.subject) + '"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></span></div></article>';
+    });
+    box.innerHTML = html;
+  }
+
+  $("history").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("[data-act]");
+    if (!btn) return;
+    var id = btn.closest(".entry").dataset.id;
+    var idx = entries.findIndex(function (x) { return x.id === id; });
+    if (idx === -1) return;
+    var entry = entries[idx];
+    if (btn.dataset.act === "edit") {
+      resetForm();
+      $("edit-id").value = entry.id;
+      $("f-date").value = entry.date; $("f-subject").value = entry.subject; $("f-topic").value = entry.topic;
+      $("f-minutes").value = entry.minutes; setConfidence(entry.confidence);
+      $("save-btn").textContent = t("saveChanges");
+      $("cancel-edit").hidden = false;
+      $("form-status").className = "small"; $("form-status").textContent = t("editing");
+      show("log");
+      $("f-topic").focus();
+    } else {
+      entries.splice(idx, 1);
+      save(store.KEYS.entries, entries);
+      render();
+      toast(t("deleted"), function () {
+        entries.splice(Math.min(idx, entries.length), 0, entry);
+        save(store.KEYS.entries, entries);
+        render();
+      });
+    }
+  });
+
+  $("q").addEventListener("input", function () { filter.q = this.value; renderHistory(); });
+  $("filter-subject").addEventListener("change", function () { filter.subject = this.value; renderHistory(); });
+  $("filter-from").addEventListener("change", function () { filter.from = this.value; renderHistory(); });
+  $("filter-to").addEventListener("change", function () { filter.to = this.value; renderHistory(); });
+  $("clear-filters").addEventListener("click", function () {
+    filter = { q: "", subject: "all", from: "", to: "" };
+    $("q").value = ""; $("filter-subject").value = "all"; $("filter-from").value = ""; $("filter-to").value = "";
+    renderHistory();
+  });
+
+  /* ---------------- FOCUS TIMER ---------------- */
+  var focus = { length: 25, left: 25 * 60, endAt: 0, running: false, tick: null, startedAt: 0, spent: 0 };
+
+  function openFocus(subject, topic, minutes) {
+    if (focus.running) { $("focus").hidden = false; return; }
+    $("focus-subject").value = subject || $("f-subject").value || "";
+    $("focus-topic").value = topic || $("f-topic").value || "";
+    setLength(minutes || 25);
+    $("focus-done").hidden = true;
+    $("focus-error").textContent = "";
+    $("focus").hidden = false;
+    $(subject ? "focus-go" : "focus-subject").focus();
+  }
+  function setLength(min) {
+    focus.length = min; focus.left = min * 60; focus.spent = 0;
+    document.querySelectorAll("#focus-lengths .chip").forEach(function (c) { c.classList.toggle("on", Number(c.dataset.len) === min); });
+    drawFocus();
+  }
+  function drawFocus() {
+    var m = Math.floor(focus.left / 60), s = focus.left % 60;
+    $("focus-time").textContent = (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
+    var C = 2 * Math.PI * 108, ring = $("focus-ring");
+    ring.style.strokeDasharray = C;
+    ring.style.strokeDashoffset = C * (focus.left / (focus.length * 60));
+    $("focus-go").textContent = focus.running ? t("pause") : focus.left < focus.length * 60 ? t("resume") : t("start");
+    $("focus").classList.toggle("running", focus.running);
+    document.title = focus.running ? $("focus-time").textContent + " · Tenketsu" : "Tenketsu Learn — your study week, made smart";
+  }
+  function focusTick() {
+    focus.left = Math.max(0, Math.round((focus.endAt - Date.now()) / 1000));
+    drawFocus();
+    if (focus.left <= 0) { stopFocus(); askFocusConfidence(); beep("big"); }
+  }
+  function stopFocus() {
+    if (focus.running) focus.spent += Date.now() - focus.startedAt;
+    focus.running = false; clearInterval(focus.tick); drawFocus();
+  }
+  $("focus-go").addEventListener("click", function () {
+    if (focus.running) { stopFocus(); return; }
+    if (!$("focus-subject").value.trim() || !$("focus-topic").value.trim()) { $("focus-error").textContent = t("focusNeedSubject"); return; }
+    $("focus-error").textContent = "";
+    focus.running = true; focus.startedAt = Date.now(); focus.endAt = Date.now() + focus.left * 1000;
+    focus.tick = setInterval(focusTick, 250);
+    drawFocus();
+  });
+  $("focus-stop").addEventListener("click", function () {
+    stopFocus();
+    if (focus.spent < 60000) { $("focus-error").textContent = t("focusTooShort"); return; }
+    askFocusConfidence();
+  });
+  function askFocusConfidence() { $("focus-done").hidden = false; $("focus-conf").querySelector("button").focus(); }
+  $("focus-conf").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-c]");
+    if (!b) return;
+    var minutes = Math.max(1, Math.min(focus.length, Math.round(focus.spent / 60000)));
+    var r = S.validateEntryFields({ date: todayIso(), subject: $("focus-subject").value, topic: $("focus-topic").value, minutes: String(minutes), confidence: b.dataset.c }, today());
+    if (!r.ok) { $("focus-error").textContent = t(r.errors[Object.keys(r.errors)[0]]); return; }
+    userActed = true;
+    if (!addEntry(r.value)) return;
+    $("focus").hidden = true;
+    setLength(focus.length);
+    confetti();
+    toast(t("focusLogged", { n: minutes, s: r.value.subject }));
+    flyXP(minutes);
+    render();
+    show("home");
+  });
+  document.querySelectorAll("#focus-lengths .chip").forEach(function (c) {
+    c.addEventListener("click", function () { if (!focus.running) setLength(Number(c.dataset.len)); });
+  });
+  $("focus-close").addEventListener("click", function () { $("focus").hidden = true; });
+  $("open-focus").addEventListener("click", function () { openFocus("", "", 25); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (!$("levelup").hidden) $("levelup").hidden = true;
+    else if (!$("focus").hidden) $("focus").hidden = true;
+  });
+
+  /* ---------------- COACH side: insights + review cards ---------------- */
+  function renderInsights() {
+    var list = smart.insights(entries, goalHours, today());
+    $("insights").innerHTML = list.length ? list.map(function (x) {
+      var vars = {};
+      Object.keys(x.vars).forEach(function (k) { vars[k] = esc(x.vars[k]); });
+      return '<li><span class="ic">' + x.icon + "</span><span>" + t(x.key, vars) + "</span></li>";
+    }).join("") : '<li class="muted">' + t("inEmpty") + "</li>";
+  }
+
+  function dueCards() { var iso = todayIso(); return cards.filter(function (c) { return S.isCardDue(c, iso); }); }
+
+  function renderReview() {
+    var due = dueCards();
+    $("due-count").textContent = t("dueN", { n: due.length });
+    var body = $("review-body");
+    if (!due.length) { body.innerHTML = '<p class="muted small">' + t("reviewEmpty") + "</p>"; return; }
+    var c = due[0];
+    body.innerHTML = '<div class="flash" tabindex="0" role="button" aria-label="' + t("flipHint") + '"><div class="flash-in">' +
+      '<div class="flash-face">' + esc(c.question) + "<small>" + t("flipHint") + "</small></div>" +
+      '<div class="flash-face back">' + esc(c.answer) + "</div></div></div>" +
+      '<div class="inline"><button class="btn small danger" data-grade="0">' + t("missed") + '</button><button class="btn small primary" data-grade="1">' + t("gotIt") + "</button></div>";
+    body.dataset.id = c.id;
+  }
+  $("review-body").addEventListener("click", function (e) {
+    var f = e.target.closest(".flash");
+    if (f) { f.classList.toggle("flip"); return; }
+    var g = e.target.closest("[data-grade]");
+    if (!g) return;
+    var id = $("review-body").dataset.id;
+    var card = cards.filter(function (c) { return c.id === id; })[0];
+    if (!card) return;
+    var next = S.scheduleReview(g.dataset.grade === "1", card.box, todayIso());
+    card.box = next.box; card.due = next.due;
+    save(store.KEYS.cards, cards);
+    var days = S.daysBetween(todayIso(), next.due);
+    toast(days === 1 ? t("nextReview1") : t("nextReview", { d: days }));
+    renderReview();
+  });
+  $("review-body").addEventListener("keydown", function (e) {
+    if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("flash")) { e.preventDefault(); e.target.classList.toggle("flip"); }
+  });
+
+  function makeCards(list) {
+    var iso = todayIso();
+    var made = (list || []).filter(function (c) {
+      return c && c.question && c.answer && !S.looksLikeJunk(String(c.question)) && !S.looksLikeJunk(String(c.answer));
+    }).map(function (c, i) {
+      return { id: "card-" + Date.now().toString(36) + "-" + i + Math.random().toString(36).slice(2, 5),
+        question: String(c.question).trim().slice(0, 200), answer: String(c.answer).trim().slice(0, 300), box: 0, due: iso, createdAt: Date.now() + i };
+    });
+    if (!made.length) return 0;
+    cards = cards.concat(made);
+    if (!save(store.KEYS.cards, cards)) { cards = cards.slice(0, cards.length - made.length); return 0; }
+    renderReview();
+    return made.length;
+  }
+
+  $("card-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var q = $("card-q").value.trim(), a = $("card-a").value.trim();
+    if (!q || !a) { $("card-error").textContent = t("cardNeed"); return; }
+    if (S.looksLikeJunk(q) || S.looksLikeJunk(a)) { $("card-error").textContent = t("quizJunk"); return; }
+    $("card-error").textContent = "";
+    if (makeCards([{ question: q, answer: a }])) { $("card-form").reset(); toast(t("cardAdded")); }
+  });
+
+  /* ---------------- ME ---------------- */
+  var BADGE_ICONS = { first: "🌱", streak3: "🔥", streak7: "⚡", fivehours: "⏳", confident: "💎", goal: "🎯", ten: "🏅", deep: "🧠" };
+
+  function renderMe(streak) {
+    $("s-total").textContent = hours(S.sumMinutes(entries));
+    $("s-sessions").textContent = entries.length;
+    $("s-freeze").textContent = freezeState.bank;
+    var list = S.badges(entries, goalHours, today(), streak);
+    $("badges").innerHTML = list.map(function (b) {
+      return '<div class="badge' + (b.earned ? " got" : "") + '"><span class="em">' + BADGE_ICONS[b.id] + "</span><b>" + t("b_" + b.id) + "</b><small>" + t("b_" + b.id + "_d") + "</small></div>";
+    }).join("");
+    var earned = list.filter(function (b) { return b.earned; }).map(function (b) { return b.id; });
+    if (lastBadges && userActed) {
+      earned.filter(function (id) { return lastBadges.indexOf(id) === -1; }).forEach(function (id, i) {
+        setTimeout(function () { toast(t("badgeNew", { b: t("b_" + id) })); confetti(); }, 2200 + i * 1500);
+      });
+    }
+    lastBadges = earned;
+    $("mute").textContent = muted ? t("muteOff") : t("muteOn");
+  }
 
   $("load-sample").addEventListener("click", function () {
-    var levelBefore = levelNow();
-    var known = {};
-    entries.forEach(function (entry) { known[entry.id] = true; });
-    var added = 0;
-    stats.sampleEntries(new Date()).forEach(function (entry) {
-      if (known[entry.id]) return;
-      entries.push(entry);
-      added += 1;
-    });
-    if (goalHours === null) {
-      goalHours = 10;
-      try { store.writeJSON(store.KEYS.goal, goalHours); } catch (err) { /* the sessions still save */ }
-      $("goal-hours").value = "10";
-    }
-    persist();
-    noteProgress(levelBefore);
-    $("sample-status").textContent = added ? i18n.t("practiceAdded") : i18n.t("practiceExists");
+    if (entries.length && !confirm(t("sampleConfirm"))) return;
+    entries = S.sampleEntries(today());
+    if (!goalHours) { goalHours = 10; save(store.KEYS.goal, goalHours); }
+    save(store.KEYS.entries, entries);
+    lastLevel = null; lastBadges = null;
+    render();
+    toast(t("sampleLoaded"));
+    show("home");
+  });
+  $("reset").addEventListener("click", function () {
+    if (!confirm(t("resetConfirm"))) return;
+    [store.KEYS.entries, store.KEYS.goal, store.KEYS.cards, store.KEYS.quests, store.KEYS.freeze, store.KEYS.timer].forEach(store.remove);
+    entries = []; goalHours = null; cards = []; questState = { days: {} }; freezeState = { bank: 0, awarded: 0, bridged: [] };
+    lastLevel = null; lastBadges = null;
+    render();
+    toast(t("resetDone"));
+  });
+  $("export").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify({ app: "Tenketsu Learn", exported: new Date().toISOString(), goalHours: goalHours, entries: entries, cards: cards }, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "tenketsu-learn-backup-" + todayIso() + ".json";
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+  $("mute").addEventListener("click", function () { muted = !muted; save(store.KEYS.mute, muted); renderMe(); });
+
+  /* ---------------- language ---------------- */
+  function applyLang() {
+    document.documentElement.lang = i18n.current();
+    document.querySelectorAll("[data-i18n]").forEach(function (el) { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-ph]").forEach(function (el) { el.placeholder = t(el.dataset.i18nPh); });
+    $("lang").value = i18n.current();
+    if (!$("edit-id").value) $("save-btn").textContent = t("saveSession");
+  }
+  $("lang").addEventListener("change", function () {
+    i18n.setLang(this.value);
+    save(store.KEYS.lang, i18n.current());
+    applyLang();
+    render();
+    if (window.TenketsuAI) window.TenketsuAI.relabel();
   });
 
-  var clearArmed = false;
-  var clearTimer = null;
-  $("clear-data").addEventListener("click", function () {
-    if (!clearArmed) {
-      clearArmed = true;
-      $("clear-data").textContent = i18n.t("practiceConfirm");
-      clearTimeout(clearTimer);
-      clearTimer = setTimeout(function () {
-        clearArmed = false;
-        $("clear-data").textContent = i18n.t("practiceClear");
-      }, 4000);
-      return;
-    }
-    clearArmed = false;
-    clearTimeout(clearTimer);
-    entries = [];
-    cards = [];
-    questState = { days: {} };
-    freezeState = { bank: 0, awarded: 0, bridged: [] };
-    liveFreeze = { streak: 0, bank: 0, awarded: 0, bridged: [] };
-    reviewId = null;
-    reviewOpen = false;
-    popIds = [];
-    goalHours = null;
-    filter = { subject: "all", from: "", to: "", q: "" };
-    pendingDeleteId = null;
-    if (editingId) cancelEdit();
-    timer = defaultTimer();
-    try {
-      store.remove(store.KEYS.entries);
-      store.remove(store.KEYS.goal);
-      store.remove(store.KEYS.timer);
-      store.remove(store.KEYS.cards);
-      store.remove(store.KEYS.quests);
-      store.remove(store.KEYS.freeze);
-    } catch (err) { /* already empty */ }
-    $("goal-hours").value = "";
-    $("goal-error").textContent = "";
-    $("filter-search").value = "";
-    $("filter-from").value = "";
-    $("filter-to").value = "";
-    $("clear-data").textContent = i18n.t("practiceClear");
-    $("sample-status").textContent = i18n.t("practiceCleared");
-    saveTimer();
-    renderTimer();
-    renderAll();
-  });
-
-  // The focus timer uses the same save path as the form, so totals update when it logs.
-  function defaultTimer() {
-    return {
-      status: "idle",
-      lengthSec: 25 * 60,
-      remainingSec: 25 * 60,
-      endsAt: null,
-      subject: "",
-      topic: "",
-      confidence: null,
-      logged: false
-    };
+  /* ---------------- draw everything ---------------- */
+  function render() {
+    var streak = syncFreeze();
+    var quests = syncQuests();
+    renderSubjectHelpers();
+    renderHome(streak, quests);
+    renderHistory();
+    renderInsights();
+    renderReview();
+    renderMe(streak);
   }
 
-  function loadTimer() {
-    var saved = store.readJSON(store.KEYS.timer, null);
-    if (!saved || ["idle", "running", "paused"].indexOf(saved.status) === -1) return defaultTimer();
-    return {
-      status: saved.status,
-      lengthSec: saved.lengthSec || 25 * 60,
-      remainingSec: typeof saved.remainingSec === "number" ? saved.remainingSec : 25 * 60,
-      endsAt: typeof saved.endsAt === "number" ? saved.endsAt : null,
-      subject: typeof saved.subject === "string" ? saved.subject : "",
-      topic: typeof saved.topic === "string" ? saved.topic : "",
-      confidence: saved.confidence >= 1 && saved.confidence <= 5 ? saved.confidence : null,
-      logged: !!saved.logged
-    };
+  // Bridge for ai.js: read-only numbers and a way to add cards.
+  window.TenketsuApp = {
+    snapshot: function () {
+      var now = today(), weak = S.weakestSubject(entries), quiet = S.neglectedSubject(entries, now), next = smart.nextBest(entries, goalHours, now);
+      var subjects = {};
+      S.subjectHours(S.entriesInWeek(entries, now)).forEach(function (r) { subjects[r.subject] = r.minutes; });
+      return {
+        lang: i18n.current(), goalHours: goalHours, weekMinutes: S.weekMinutes(entries, now), subjects: subjects,
+        weakest: weak ? weak.subject : null, quiet: quiet ? quiet.subject : null, next: next,
+        health: smart.subjectHealth(entries, now).map(function (h) { return { subject: h.subject, average: Number(h.average.toFixed(1)), trend: h.trend }; }),
+        topics: S.sortNewest(entries).slice(0, 12).map(function (e) { return { subject: e.subject, topic: e.topic, confidence: e.confidence }; })
+      };
+    },
+    addCards: makeCards, toast: toast, confetti: confetti, t: t
+  };
+
+  // Redraw at midnight so "today", quests and alerts roll over without a refresh.
+  var dayNow = todayIso();
+  setInterval(function () { if (todayIso() !== dayNow) { dayNow = todayIso(); resetForm(); render(); } }, 60000);
+  window.addEventListener("resize", function () { if (chart) chart.resize(); });
+
+  applyLang();
+  resetForm();
+  render();
+  show((location.hash || "#home").slice(1));
+  window.addEventListener("hashchange", function () { show(location.hash.slice(1)); });
+  // Chart.js loads with "defer" and may arrive just after us.
+  if (!window.Chart) window.addEventListener("load", renderChart);
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
   }
-
-  function saveTimer() {
-    try {
-      store.writeJSON(store.KEYS.timer, timer);
-    } catch (err) {
-      $("timer-status").textContent = i18n.t("timerSaveFail");
-    }
-  }
-
-  function formatClock(totalSeconds) {
-    var minutes = Math.floor(totalSeconds / 60);
-    var seconds = totalSeconds % 60;
-    var mm = minutes < 10 ? "0" + minutes : String(minutes);
-    var ss = seconds < 10 ? "0" + seconds : String(seconds);
-    return mm + ":" + ss;
-  }
-
-  function currentRemaining() {
-    if (timer.status === "running" && timer.endsAt) {
-      return Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
-    }
-    return timer.remainingSec;
-  }
-
-  function renderTimer() {
-    var left = currentRemaining();
-    $("timer-digits").textContent = formatClock(left);
-    var toggle = $("timer-toggle");
-    if (timer.status === "running") toggle.textContent = i18n.t("timerPause");
-    else if (timer.status === "paused") toggle.textContent = i18n.t("timerResume");
-    else toggle.textContent = i18n.t("timerStart");
-    var locked = timer.status !== "idle";
-    $("timer-subject").disabled = locked;
-    $("timer-topic").disabled = locked;
-    Array.prototype.forEach.call(document.querySelectorAll("[data-timer-confidence]"), function (button) {
-      button.disabled = locked;
-      button.setAttribute("aria-checked", String(Number(button.getAttribute("data-timer-confidence")) === timer.confidence));
-    });
-    if (!$("timer-subject").value) $("timer-subject").value = timer.subject;
-    if (!$("timer-topic").value) $("timer-topic").value = timer.topic;
-  }
-
-  function finishTimer(minutes) {
-    var subject = timer.subject;
-    var levelBefore = levelNow();
-    timer.status = "idle";
-    timer.remainingSec = 25 * 60;
-    timer.lengthSec = 25 * 60;
-    timer.endsAt = null;
-    timer.logged = true;
-    saveTimer();
-    entries.push({
-      id: "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7),
-      date: stats.toISODate(new Date()),
-      subject: subject,
-      topic: timer.topic,
-      minutes: minutes,
-      confidence: timer.confidence,
-      createdAt: Date.now()
-    });
-    persist();
-    noteProgress(levelBefore);
-    renderTimer();
-    $("timer-status").textContent = i18n.t("timerLogged", { minutes: minutes, subject: subject });
-    if (canBeep) offerQuiz();
-  }
-
-  function startTimer() {
-    var result = stats.validateEntryFields({
-      date: stats.toISODate(new Date()),
-      subject: $("timer-subject").value,
-      topic: $("timer-topic").value,
-      minutes: "25",
-      confidence: timer.confidence
-    }, new Date());
-    if (!result.ok) {
-      var bits = [];
-      if (result.errors.subject) bits.push(message(result.errors.subject));
-      if (result.errors.topic) bits.push(message(result.errors.topic));
-      if (result.errors.confidence) bits.push(message(result.errors.confidence));
-      $("timer-error").textContent = bits.join(" ");
-      return;
-    }
-    $("timer-error").textContent = "";
-    timer.subject = result.value.subject;
-    timer.topic = result.value.topic;
-    timer.confidence = result.value.confidence;
-    timer.logged = false;
-    timer.status = "running";
-    timer.lengthSec = 25 * 60;
-    timer.remainingSec = 25 * 60;
-    timer.endsAt = Date.now() + timer.remainingSec * 1000;
-    saveTimer();
-    $("timer-status").textContent = i18n.t("timerStarted");
-    renderTimer();
-  }
-
-  $("timer-confidence").addEventListener("click", function (event) {
-    var button = event.target.closest("[data-timer-confidence]");
-    if (!button || timer.status !== "idle") return;
-    timer.confidence = Number(button.getAttribute("data-timer-confidence"));
-    renderTimer();
-  });
-
-  $("timer-toggle").addEventListener("click", function () {
-    if (timer.status === "idle") {
-      startTimer();
-      return;
-    }
-    if (timer.status === "running") {
-      timer.remainingSec = currentRemaining();
-      timer.status = "paused";
-      timer.endsAt = null;
-      saveTimer();
-      renderTimer();
-      return;
-    }
-    timer.status = "running";
-    timer.endsAt = Date.now() + timer.remainingSec * 1000;
-    saveTimer();
-    renderTimer();
-  });
-
-  $("timer-end").addEventListener("click", function () {
-    if (timer.status === "idle") {
-      $("timer-status").textContent = i18n.t("timerNeedStart");
-      return;
-    }
-    var spent = timer.lengthSec - currentRemaining();
-    if (spent < 1) {
-      $("timer-status").textContent = i18n.t("timerTooSoon");
-      return;
-    }
-    var minutes = Math.max(1, Math.ceil(spent / 60));
-    var planned = Math.round(timer.lengthSec / 60);
-    if (minutes > planned) minutes = planned;
-    finishTimer(minutes);
-  });
-
-  $("timer-reset").addEventListener("click", function () {
-    var subject = timer.subject;
-    var topic = timer.topic;
-    var confidenceValue = timer.confidence;
-    timer = defaultTimer();
-    timer.subject = subject;
-    timer.topic = topic;
-    timer.confidence = confidenceValue;
-    saveTimer();
-    $("timer-status").textContent = i18n.t("timerResetNote");
-    $("timer-error").textContent = "";
-    renderTimer();
-  });
-
-  function applyStaticCopy() {
-    var code = i18n.current();
-    document.documentElement.lang = code;
-    Array.prototype.forEach.call(document.querySelectorAll("[data-i18n]"), function (node) {
-      node.textContent = i18n.t(node.getAttribute("data-i18n"));
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("[data-i18n-placeholder]"), function (node) {
-      node.setAttribute("placeholder", i18n.t(node.getAttribute("data-i18n-placeholder")));
-    });
-    Array.prototype.forEach.call(document.querySelectorAll("[data-lang]"), function (button) {
-      button.setAttribute("aria-pressed", String(button.getAttribute("data-lang") === code));
-    });
-  }
-
-  document.querySelector(".langs").addEventListener("click", function (event) {
-    var button = event.target.closest("[data-lang]");
-    if (!button) return;
-    i18n.setLang(button.getAttribute("data-lang"));
-    try { store.writeJSON(store.KEYS.lang, i18n.current()); } catch (err) { /* keep the choice for this visit */ }
-    clearArmed = false;
-    $("form-status").textContent = "";
-    $("sample-status").textContent = "";
-    $("timer-status").textContent = "";
-    $("timer-error").textContent = "";
-    applyStaticCopy();
-    setEditMode(!!editingId);
-    renderAll();
-    renderTimer();
-  });
-
-  applyStaticCopy();
-
-  if (timer.status === "running" && currentRemaining() <= 0) {
-    finishTimer(Math.round(timer.lengthSec / 60));
-  }
-  renderTimer();
-  setInterval(function () {
-    if (timer.status !== "running") return;
-    var left = currentRemaining();
-    if (left <= 0) {
-      finishTimer(Math.round(timer.lengthSec / 60));
-      return;
-    }
-    timer.remainingSec = left;
-    $("timer-digits").textContent = formatClock(left);
-  }, 250);
-
-  if (typeof Chart !== "undefined") {
-    Chart.defaults.font.family = '"Segoe UI", "Nirmala UI", sans-serif';
-    Chart.defaults.color = "#5e564c";
-  }
-  var installEvent = null;
-  window.addEventListener("beforeinstallprompt", function (event) {
-    event.preventDefault();
-    installEvent = event;
-    $("install").hidden = false;
-  });
-  $("install").addEventListener("click", function () {
-    if (!installEvent) return;
-    installEvent.prompt();
-    installEvent = null;
-    $("install").hidden = true;
-  });
-
-  function renderOnline() {
-    $("offline").hidden = navigator.onLine;
-  }
-  window.addEventListener("online", renderOnline);
-  window.addEventListener("offline", renderOnline);
-  renderOnline();
-
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(function () {
-      // A failed worker must not stop the study log.
-    });
-  }
-
-  if (goalHours) $("goal-hours").value = String(goalHours);
-  $("date").max = stats.toISODate(new Date());
-  $("date").value = stats.toISODate(new Date());
-  renderAll();
 })();

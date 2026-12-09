@@ -1,428 +1,328 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#070b1a">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="T-Learn">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <title>Tenketsu Learn</title>
-  <meta name="description" content="Tenketsu Learn is a small study log. It shows where your study time went this week and which subject needs you back.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tenketsu Learn — your study week, made smart</title>
+  <meta name="description" content="Log study sessions, see your week, find your weak subject, and get a plan. Works offline. No login.">
+  <meta name="theme-color" content="#0b0e1a">
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap">
-  <link rel="stylesheet" href="css/styles.css">
-  <link rel="stylesheet" href="css/theme-v2.css">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
-  <div class="app">
-  <nav class="nav" aria-label="Sections">
-    <button type="button" class="active" data-view="home" aria-current="page" data-i18n="navHome">Home</button>
-    <button type="button" data-view="coach" class="nav-ai">AI Coach</button>
-    <button type="button" data-view="log" data-i18n="navLog">Log</button>
-    <button type="button" data-view="history" data-i18n="navHistory">History</button>
-    <button type="button" data-view="review" data-i18n="navReview">Review</button>
-    <button type="button" data-view="quests" data-i18n="navQuests">Quests</button>
-    <button type="button" data-view="achieve" data-i18n="navAchieve">Achievements</button>
-    <button type="button" data-view="focus" data-i18n="navFocus">Focus</button>
+
+  <!-- Side rail on laptops, bottom bar on phones -->
+  <nav class="rail" aria-label="Main">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="60 22" stroke-linecap="round"/><circle cx="16" cy="16" r="4.5" fill="currentColor"/></svg>
+      <span>Tenketsu<b>Learn</b></span>
+    </div>
+    <button class="tab active" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="navHome">Today</span></button>
+    <button class="tab" data-view="log"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="navLog">Log</span></button>
+    <button class="tab" data-view="history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n="navHistory">History</span></button>
+    <button class="tab" data-view="coach"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/></svg><span data-i18n="navCoach">Coach</span><i class="ai-dot">AI</i></button>
+    <button class="tab" data-view="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span data-i18n="navMe">Me</span></button>
+    <div class="rail-foot">
+      <label class="lang"><span class="sr" data-i18n="language">Language</span>
+        <select id="lang">
+          <option value="en">English</option>
+          <option value="hi">हिन्दी</option>
+          <option value="te">తెలుగు</option>
+        </select>
+      </label>
+    </div>
   </nav>
-  <div class="wrap">
-    <header class="top">
-      <div class="hud" aria-label="Study progress">
-        <p class="hud-item" id="hud-streak">
-          <svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path fill="#c4562a" d="M12 1.8c.4 3.2-1.2 4.8-2.4 6.4 2.2-.6 4.6.6 5.2 3.2.3-1.8 1.6-2.6 2.6-3.2-.2 2.4.8 4 1.4 5.2A6.2 6.2 0 0 1 12 22a6.2 6.2 0 0 1-6.2-6.6c0-2.4 1.2-4.2 2.6-5.8C7.2 8.2 8.4 6.2 12 1.8z"/></svg>
-          <span id="hud-streak-num">0</span>
-        </p>
-        <p class="hud-item" id="hud-xp">0 XP</p>
-        <p class="hud-item" id="hud-level">Level 1</p>
-        <div class="hud-ring" id="hud-ring-wrap">
-          <svg viewBox="0 0 36 36" aria-hidden="true">
-            <circle cx="18" cy="18" r="14" fill="none" stroke="#e7dccb" stroke-width="3"></circle>
-            <circle id="hud-ring" cx="18" cy="18" r="14" fill="none" stroke="#b84e2a" stroke-width="3" stroke-linecap="round" stroke-dasharray="87.96" stroke-dashoffset="87.96"></circle>
-          </svg>
-        </div>
-        <button type="button" class="icon-btn" id="mute" aria-pressed="false" aria-label="Mute sounds">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-            <path fill="currentColor" d="M4 9h3.5L13 4.5v15L7.5 15H4z"/>
-            <path class="sound-wave" d="M16 9.2a4 4 0 0 1 0 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            <path class="sound-off" d="M16 10l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-        </button>
-        <div class="mascot" id="mascot" data-mood="calm" role="img" aria-label="Study pal is here">
-          <svg viewBox="0 0 80 88" aria-hidden="true">
-            <ellipse cx="40" cy="82" rx="16" ry="3.5" fill="#e7dccb"/>
-            <path class="arm arm-l" d="M18 54c-8 2-10 12-4 14" fill="none" stroke="#163833" stroke-width="4" stroke-linecap="round"/>
-            <path class="arm arm-r" d="M62 54c8 2 10 12 4 14" fill="none" stroke="#163833" stroke-width="4" stroke-linecap="round"/>
-            <ellipse cx="40" cy="48" rx="24" ry="22" fill="#1f4f4a"/>
-            <ellipse cx="40" cy="54" rx="14" ry="12" fill="#f4efe6"/>
-            <path d="M40 28c0-10 10-12 8-4" fill="none" stroke="#c4562a" stroke-width="3" stroke-linecap="round"/>
-            <circle cx="46" cy="22" r="3.2" fill="#c4562a"/>
-            <ellipse class="eye" cx="32" cy="46" rx="2.6" ry="3.2" fill="#241c16"/>
-            <ellipse class="eye" cx="48" cy="46" rx="2.6" ry="3.2" fill="#241c16"/>
-            <circle cx="26" cy="54" r="2.6" fill="#e7b5a4"/>
-            <circle cx="54" cy="54" r="2.6" fill="#e7b5a4"/>
-            <path class="mouth" d="M34 58c2.2 3 9.8 3 12 0" fill="none" stroke="#241c16" stroke-width="1.8" stroke-linecap="round"/>
-          </svg>
-        </div>
-      </div>
-      <div class="brand">
-        <span class="mark" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="44" height="44">
-            <rect width="64" height="64" rx="16" fill="#1f4f4a"/>
-            <circle cx="32" cy="26" r="12" fill="#f4efe6"/>
-            <circle cx="32" cy="26" r="4.2" fill="#c4562a"/>
-            <path d="M32 38.5v12" fill="none" stroke="#f4efe6" stroke-width="4.5" stroke-linecap="round"/>
-            <path d="M22 48.5h20" fill="none" stroke="#f4efe6" stroke-width="4.5" stroke-linecap="round"/>
-          </svg>
-        </span>
+
+  <main id="main">
+    <!-- ======================= TODAY ======================= -->
+    <section id="view-home" class="view active" aria-labelledby="h-home">
+      <header class="top">
         <div>
-          <p class="eyebrow" data-i18n="eyebrow">Study log</p>
-          <h1>Tenketsu Learn</h1>
+          <p class="eyebrow" id="today-date"></p>
+          <h1 id="h-home"><span id="greet">Good evening</span><span class="wave">.</span></h1>
+        </div>
+        <div class="chips-row">
+          <span class="pill flame" id="streak-pill" title="Streak"><svg viewBox="0 0 24 24"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5z"/></svg><b id="streak-num">0</b></span>
+          <span class="pill lvl" title="Level"><span data-i18n="lvl">Lv</span> <b id="level-num">1</b></span>
+        </div>
+      </header>
+
+      <!-- Hero: today ring + next best session -->
+      <div class="hero">
+        <div class="ring-card card">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-bg" cx="60" cy="60" r="50"/>
+            <circle class="ring-fg" id="today-ring" cx="60" cy="60" r="50"/>
+          </svg>
+          <div class="ring-mid">
+            <b id="today-min">0</b>
+            <small id="today-target">/ 0 min today</small>
+          </div>
+          <div class="xp">
+            <div class="xp-top"><span data-i18n="xp">XP</span><span id="xp-text">0 / 300</span></div>
+            <div class="bar"><i id="xp-bar"></i></div>
+          </div>
+        </div>
+
+        <div class="next card glow" id="next-card">
+          <p class="eyebrow accent"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/></svg> <span data-i18n="nextTitle">Smart plan · next best session</span></p>
+          <h2 id="next-subject">—</h2>
+          <p id="next-why" class="muted"></p>
+          <div class="next-actions">
+            <button class="btn primary" id="next-start"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span id="next-start-text">Start 25 min focus</span></button>
+            <button class="btn ghost" id="next-log" data-i18n="logInstead">Log it instead</button>
+          </div>
         </div>
       </div>
-      <div class="langs" role="group" aria-label="Language">
-        <button type="button" data-lang="en" aria-pressed="true">EN</button>
-        <button type="button" data-lang="hi" aria-pressed="false">हि</button>
-        <button type="button" data-lang="te" aria-pressed="false">తె</button>
-      </div>
-      <p class="tagline" data-i18n="tagline">See where your study time goes, and which subject needs you back.</p>
-      <button type="button" class="btn btn-small btn-ghost" id="install" data-i18n="install" hidden>Install Tenketsu Learn</button>
-    </header>
-    <p id="offline" class="offline" data-i18n="offline" hidden>You are offline. Sessions you add still save on this phone.</p>
 
-    <main id="main" tabindex="-1">
-      <section id="view-home" class="view active">
-        <div id="alerts" class="alerts" aria-live="polite"></div>
-        <article class="card">
-          <p class="kicker" data-i18n="weekKicker">This week</p>
-          <p class="hint" data-i18n="weekHint">Today and the 6 days before it.</p>
-          <p class="week-number" id="week-hours">0 minutes</p>
-          <p class="meta" id="week-sub">No sessions in this window yet.</p>
-          <div id="goal-bar" class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="goal-caption">
-            <div id="goal-fill" class="bar-fill"></div>
+      <!-- F6: smart alerts -->
+      <div id="alerts" class="alerts" aria-live="polite"></div>
+
+      <!-- F5: weekly goal -->
+      <div class="grid2">
+        <div class="card" id="week-card">
+          <div class="card-head">
+            <h3 data-i18n="weekTitle">This week</h3>
+            <span class="muted small" id="week-range"></span>
           </div>
-          <p id="goal-caption">Set a weekly goal in hours.</p>
-          <form id="goal-form" class="goal-row" novalidate>
-            <label class="grow">
-              <span data-i18n="goalLabel">Weekly goal (hours)</span>
-              <input id="goal-hours" type="text" inputmode="decimal" placeholder="10" autocomplete="off">
-            </label>
-            <button class="btn btn-primary" type="submit" data-i18n="goalSave">Save goal</button>
-            <p id="goal-error" class="error"></p>
+          <p class="big"><b id="week-hours">0</b> <span id="week-of" class="muted">/ — h</span></p>
+          <div class="bar thick"><i id="goal-bar"></i></div>
+          <p class="small muted" id="goal-line"></p>
+          <form id="goal-form" class="goal-form" novalidate>
+            <label for="goal-input" data-i18n="goalLabel">Weekly goal (hours)</label>
+            <div class="inline">
+              <input id="goal-input" inputmode="decimal" placeholder="10" autocomplete="off">
+              <button class="btn" type="submit" data-i18n="save">Save</button>
+            </div>
+            <p class="err" id="goal-error" role="alert"></p>
           </form>
-        </article>
-        <div class="stat-grid">
-          <article class="card">
-            <h2 data-i18n="chartTitle">Hours per subject</h2>
-            <p class="hint" data-i18n="chartHint">This week only, so the bars match the total above.</p>
-            <p id="chart-empty" class="lede">Log a session this week to see the chart.</p>
-            <div class="chart-box" id="chart-box" hidden>
-              <canvas id="subject-chart" aria-label="Hours per subject this week"></canvas>
-            </div>
-            <p id="subject-summary" class="meta"></p>
-          </article>
-          <article class="card">
-            <p class="kicker" data-i18n="weakKicker">Weakest subject</p>
-            <h2 id="weak-name">—</h2>
-            <p id="weak-meta" class="lede">Log a session to see which subject needs the most care. This uses the lowest average confidence from every saved session.</p>
-          </article>
+          <div class="days" id="days" aria-label="Last 7 days"></div>
         </div>
-        <div class="trio">
-          <article class="card">
-            <p class="kicker" data-i18n="streakKicker">Streak</p>
-            <h2 id="streak-count">0 day streak</h2>
-            <p class="hint" id="streak-hint">A day counts when you study at least 15 minutes.</p>
-            <p class="hint" id="freeze-home"></p>
-            <div class="dots" id="streak-dots" aria-hidden="true"></div>
-          </article>
-          <article class="card">
-            <p class="kicker" data-i18n="levelKicker">Level</p>
-            <h2 id="level-label">Level 1</h2>
-            <p class="meta" id="xp-label">0 / 100 XP toward the next level.</p>
-            <p class="hint" data-i18n="xpRule">1 minute studied = 1 XP. Every 100 XP is a new level.</p>
-            <p class="hint" data-i18n="xpBonusRule">Finished daily quests add a little bonus XP on top.</p>
-            <div class="bar" aria-hidden="true"><div id="xp-fill" class="bar-fill"></div></div>
-          </article>
-          <article class="card">
-            <p class="kicker" data-i18n="todayKicker">Today</p>
-            <div class="ring-wrap">
-              <svg viewBox="0 0 120 120" aria-hidden="true">
-                <circle cx="60" cy="60" r="52" fill="none" stroke="#e7dccb" stroke-width="10"></circle>
-                <circle id="daily-ring" class="ring-fg" cx="60" cy="60" r="52" fill="none" stroke="#b84e2a" stroke-width="10" stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73"></circle>
-              </svg>
-              <div class="ring-label">
-                <strong id="daily-pct">0%</strong>
-                <span data-i18n="todayWord">today</span>
-              </div>
-            </div>
-            <p class="hint" id="daily-caption">Set a weekly goal to shape today's ring.</p>
-          </article>
+
+        <div class="card">
+          <div class="card-head"><h3 data-i18n="bySubject">Hours by subject</h3></div>
+          <div class="chart-box"><canvas id="subject-chart" aria-label="Hours per subject"></canvas></div>
+          <ul class="legend" id="subject-legend"></ul>
         </div>
-        <article class="card">
-          <h2 data-i18n="reviewTitle">Review</h2>
-          <p class="lede" id="home-review-meta">No cards are due today.</p>
-          <button type="button" class="btn btn-primary" id="home-review-now" data-i18n="reviewNow">Review now</button>
-        </article>
-        <article class="card">
-          <h2 data-i18n="coachTitle">Study coach</h2>
-          <p class="lede" data-i18n="coachIntro">These tips come from your own numbers and stay on this device. They are general study ideas, not medical advice.</p>
-          <ul class="coach-list" id="coach-list"></ul>
-          <p class="hint" data-i18n="coachNote">The optional model answers in English and can take a few minutes the first time. Skip it on a slow phone. Tenketsu Learn is complete without it.</p>
-          <button type="button" class="btn btn-ghost" id="coach-ask" data-i18n="coachButton">Ask a small on-device model (optional)</button>
-          <p id="coach-model" class="meta"></p>
-        </article>
-        <article class="card">
-          <h2 data-i18n="practiceTitle">Practice data</h2>
-          <p class="lede" data-i18n="practiceIntro">Loads a made-up week so the chart and alerts have something to show. Do not enter anyone's real study details.</p>
-          <div class="form-actions">
-            <button type="button" class="btn btn-ghost" id="load-sample" data-i18n="practiceLoad">Load a sample week</button>
-            <button type="button" class="btn btn-danger" id="clear-data" data-i18n="practiceClear">Clear everything</button>
-          </div>
-          <p id="sample-status" class="success" role="status"></p>
-        </article>
-      </section>
-
-      <section id="view-coach" class="view">
-        <div class="card coach-card">
-          <p class="kicker">AI Coach</p>
-          <h2>Your study coach, running on your device</h2>
-          <p class="lede">Ask how to study anything, get a plan for your week, or get quizzed. The AI runs inside this browser, so your study data never leaves your phone. It is a small AI and can make mistakes.</p>
-          <p class="hint" id="coach-status">Tap the button to wake the coach. The first time it downloads once (about 400 MB on Wi-Fi is best).</p>
-          <div class="bar" id="coach-progress" hidden><div class="bar-fill" id="coach-progress-fill" style="width:0%"></div></div>
-          <button type="button" class="btn btn-primary" id="coach-wake">Wake up the coach</button>
-          <div id="coach-box" hidden>
-            <div class="coach-chips" role="group" aria-label="Coach tools">
-              <button type="button" class="chip" data-coach="plan">Plan my week</button>
-              <button type="button" class="chip" data-coach="quiz">Quiz me</button>
-              <button type="button" class="chip" data-coach="explain">Explain simply</button>
-            </div>
-            <ul class="coach-log" id="coach-log" aria-live="polite"></ul>
-            <form class="coach-form" id="coach-form">
-              <input id="coach-input" type="text" maxlength="300" autocomplete="off" placeholder="e.g. How do I revise Thermodynamics in 3 days?" aria-label="Message the coach">
-              <button type="submit" class="btn btn-primary" id="coach-send">Send</button>
-            </form>
-          </div>
-        </div>
-      </section>
-
-      <section id="view-log" class="view card">
-        <h2 id="form-title" data-i18n="logTitle">Add a study session</h2>
-        <p class="lede" data-i18n="logIntro">Date, subject, topic, minutes, and how sure you felt. Practice with made-up sessions. Do not type anyone's real private details.</p>
-        <form id="entry-form" novalidate>
-          <div id="form-errors" class="banner" role="alert" hidden></div>
-
-          <label class="field">
-            <span data-i18n="labelDate">Date</span>
-            <input id="date" name="date" type="date">
-            <p id="error-date" class="error"></p>
-          </label>
-
-          <label class="field">
-            <span data-i18n="labelSubject">Subject</span>
-            <input id="subject" name="subject" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Science">
-            <p id="error-subject" class="error"></p>
-          </label>
-
-          <label class="field">
-            <span data-i18n="labelTopic">Topic</span>
-            <input id="topic" name="topic" type="text" maxlength="80" autocomplete="off" placeholder="e.g. photosynthesis">
-            <p id="error-topic" class="error"></p>
-          </label>
-
-          <label class="field">
-            <span data-i18n="labelMinutes">Minutes studied</span>
-            <input id="minutes" name="minutes" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 45" autocomplete="off">
-            <p id="error-minutes" class="error"></p>
-          </label>
-
-          <div class="field">
-            <span id="confidence-label" data-i18n="labelConfidence">Confidence, 1 to 5</span>
-            <div class="confidence" role="radiogroup" aria-labelledby="confidence-label">
-              <button type="button" role="radio" data-confidence="1" aria-checked="false">1</button>
-              <button type="button" role="radio" data-confidence="2" aria-checked="false">2</button>
-              <button type="button" role="radio" data-confidence="3" aria-checked="false">3</button>
-              <button type="button" role="radio" data-confidence="4" aria-checked="false">4</button>
-              <button type="button" role="radio" data-confidence="5" aria-checked="false">5</button>
-            </div>
-            <p class="hint" data-i18n="confidenceHint">1 means shaky. 5 means solid.</p>
-            <p id="error-confidence" class="error"></p>
-          </div>
-
-          <div class="form-actions">
-            <button class="btn btn-primary" type="submit" id="save-button" data-i18n="addSession">Add session</button>
-            <button class="btn btn-ghost" type="button" id="cancel-edit" data-i18n="cancel" hidden>Cancel</button>
-          </div>
-          <p id="form-status" class="success" role="status"></p>
-        </form>
-      </section>
-
-      <section id="view-history" class="view card">
-        <h2 data-i18n="historyTitle">History</h2>
-        <p class="lede" data-i18n="historyIntro">Newest first. Filters only change this list. Totals use every saved session.</p>
-        <div class="filters">
-          <div class="filter-grid">
-            <label class="field">
-              <span data-i18n="filterSubject">Subject</span>
-              <select id="filter-subject">
-                <option value="all">All subjects</option>
-              </select>
-            </label>
-            <label class="field">
-              <span data-i18n="filterSearch">Search</span>
-              <input id="filter-search" type="search" data-i18n-placeholder="searchPlaceholder" placeholder="Topic or subject" autocomplete="off">
-            </label>
-            <label class="field">
-              <span data-i18n="filterFrom">From</span>
-              <input id="filter-from" type="date">
-            </label>
-            <label class="field">
-              <span data-i18n="filterTo">To</span>
-              <input id="filter-to" type="date">
-            </label>
-          </div>
-          <p id="filter-error" class="error"></p>
-          <button type="button" class="btn btn-small btn-ghost" id="clear-filters" data-i18n="clearFilters">Clear filters</button>
-        </div>
-        <p class="meta" id="history-count">Newest sessions first.</p>
-        <div id="history-list"></div>
-      </section>
-
-      <section id="view-review" class="view">
-        <article class="card">
-          <h2 data-i18n="reviewTitle">Review</h2>
-          <p class="lede" data-i18n="reviewIntro">Cards you write for yourself. A right answer waits 1 day, then 3, then 7. A miss comes back tomorrow.</p>
-          <p class="meta" id="review-count"></p>
-          <div id="review-stage">
-            <p id="review-empty" class="lede">No cards are due today.</p>
-            <article id="review-card" class="review-card" hidden>
-              <p class="kicker" data-i18n="reviewQuestion">Question</p>
-              <p class="review-prompt" id="review-question"></p>
-              <p class="kicker" id="review-answer-label" data-i18n="reviewAnswer" hidden>Answer</p>
-              <p class="review-prompt" id="review-answer" hidden></p>
-              <div class="form-actions">
-                <button type="button" class="btn btn-primary" id="review-show" data-i18n="reviewShow">Show answer</button>
-                <button type="button" class="btn btn-primary" id="review-right" data-i18n="reviewKnew" hidden>I knew it</button>
-                <button type="button" class="btn btn-ghost" id="review-wrong" data-i18n="reviewMiss" hidden>Not yet</button>
-              </div>
-            </article>
-          </div>
-        </article>
-        <article class="card">
-          <h2 data-i18n="reviewAll">Your cards</h2>
-          <div id="review-all"></div>
-        </article>
-      </section>
-
-      <section id="view-quests" class="view">
-        <article class="card">
-          <h2 data-i18n="questTitle">Daily quests</h2>
-          <p class="lede" data-i18n="questIntro">Three quests for today. They start fresh tomorrow. Each one adds bonus XP when you finish it.</p>
-          <ul class="quest-list" id="quest-list" aria-live="polite"></ul>
-          <p class="meta" id="freeze-line"></p>
-          <p class="hint" data-i18n="freezeRule">A 7-day streak earns 1 freeze. One freeze saves the streak if you miss a day.</p>
-        </article>
-      </section>
-
-      <section id="view-achieve" class="view">
-        <article class="card">
-          <h2 data-i18n="recapTitle">Weekly recap</h2>
-          <div id="recap"></div>
-        </article>
-        <article class="card">
-          <h2 data-i18n="badgesTitle">Badges</h2>
-          <p class="lede" data-i18n="achieveIntro">Badges stay locked until you earn them. The recap uses today and the six days before it.</p>
-          <div class="badge-grid" id="badge-grid"></div>
-        </article>
-      </section>
-
-      <section id="view-focus" class="view card">
-        <h2 data-i18n="timerTitle">Focus timer</h2>
-        <p class="lede" data-i18n="timerIntro">A 25-minute block. When it finishes, Tenketsu Learn logs the session for you. If you end early, it logs the minutes you actually used.</p>
-        <p class="timer-digits" id="timer-digits">25:00</p>
-        <p id="timer-error" class="error"></p>
-        <label class="field">
-          <span data-i18n="labelSubject">Subject</span>
-          <input id="timer-subject" type="text" maxlength="40" autocomplete="off" placeholder="e.g. Science">
-        </label>
-        <label class="field">
-          <span data-i18n="labelTopic">Topic</span>
-          <input id="timer-topic" type="text" maxlength="80" autocomplete="off" placeholder="e.g. one small topic">
-        </label>
-        <div class="field">
-          <span id="timer-confidence-label" data-i18n="labelConfidence">Confidence, 1 to 5</span>
-          <div class="confidence" id="timer-confidence" role="radiogroup" aria-labelledby="timer-confidence-label">
-            <button type="button" role="radio" data-timer-confidence="1" aria-checked="false">1</button>
-            <button type="button" role="radio" data-timer-confidence="2" aria-checked="false">2</button>
-            <button type="button" role="radio" data-timer-confidence="3" aria-checked="false">3</button>
-            <button type="button" role="radio" data-timer-confidence="4" aria-checked="false">4</button>
-            <button type="button" role="radio" data-timer-confidence="5" aria-checked="false">5</button>
-          </div>
-        </div>
-        <div class="form-actions">
-          <button type="button" class="btn btn-primary" id="timer-toggle">Start</button>
-          <button type="button" class="btn btn-ghost" id="timer-end" data-i18n="timerEnd">End and log</button>
-          <button type="button" class="btn btn-ghost" id="timer-reset" data-i18n="timerReset">Reset</button>
-        </div>
-        <p id="timer-status" class="success" role="status"></p>
-      </section>
-    </main>
-    <p class="foot" data-i18n="foot">Sessions stay in this browser only. There is no account and no server.</p>
-  </div>
-  </div>
-  <div id="level-up" class="level-up" hidden>
-    <div class="level-card" role="status">
-      <div class="mascot mascot-lg" id="mascot-level" data-mood="cheer" role="img" aria-label="Study pal is cheering a new level.">
-        <svg viewBox="0 0 80 88" aria-hidden="true">
-          <ellipse cx="40" cy="82" rx="16" ry="3.5" fill="#e7dccb"/>
-          <path class="arm arm-l" d="M18 54c-8 2-10 12-4 14" fill="none" stroke="#163833" stroke-width="4" stroke-linecap="round"/>
-          <path class="arm arm-r" d="M62 54c8 2 10 12 4 14" fill="none" stroke="#163833" stroke-width="4" stroke-linecap="round"/>
-          <ellipse cx="40" cy="48" rx="24" ry="22" fill="#1f4f4a"/>
-          <ellipse cx="40" cy="54" rx="14" ry="12" fill="#f4efe6"/>
-          <path d="M40 28c0-10 10-12 8-4" fill="none" stroke="#c4562a" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="46" cy="22" r="3.2" fill="#c4562a"/>
-          <ellipse class="eye" cx="32" cy="46" rx="2.6" ry="3.2" fill="#241c16"/>
-          <ellipse class="eye" cx="48" cy="46" rx="2.6" ry="3.2" fill="#241c16"/>
-          <circle cx="26" cy="54" r="2.6" fill="#e7b5a4"/>
-          <circle cx="54" cy="54" r="2.6" fill="#e7b5a4"/>
-          <path class="mouth" d="M34 58c2.2 3 9.8 3 12 0" fill="none" stroke="#241c16" stroke-width="1.8" stroke-linecap="round"/>
-        </svg>
       </div>
-      <p class="kicker" data-i18n="levelUpKicker">Level up</p>
-      <strong id="level-up-num">Level 2</strong>
-      <p data-i18n="levelUpBody">Every 100 minutes you log is a new level.</p>
-      <button type="button" class="btn btn-primary" id="level-up-close" data-i18n="levelUpClose">Nice</button>
+
+      <div class="grid2">
+        <div class="card weak-card" id="weak-card">
+          <p class="eyebrow" data-i18n="weakTitle">Weakest subject</p>
+          <h2 id="weak-subject">—</h2>
+          <div class="conf-dots" id="weak-dots"></div>
+          <p class="small muted" id="weak-line"></p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 data-i18n="questsTitle">Daily quests</h3><span class="small muted" data-i18n="questsReset">reset at midnight</span></div>
+          <ul class="quests" id="quests"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3 data-i18n="subjectsTitle">Subject health</h3><span class="small muted" data-i18n="subjectsHint">confidence trend · last studied</span></div>
+        <div class="subjects" id="subjects"></div>
+      </div>
+    </section>
+
+    <!-- ======================= LOG (F1) ======================= -->
+    <section id="view-log" class="view" aria-labelledby="h-log">
+      <header class="top"><div><p class="eyebrow" data-i18n="logEyebrow">Add a session</p><h1 id="h-log" data-i18n="logTitle">What did you study?</h1></div></header>
+
+      <div class="card quick">
+        <label for="quick-input" class="eyebrow accent"><span data-i18n="quickTitle">Type it like a message</span></label>
+        <div class="inline">
+          <input id="quick-input" autocomplete="off" placeholder="45 min maths triangles, felt 4/5">
+          <button class="btn" id="quick-fill" type="button" data-i18n="fill">Fill</button>
+        </div>
+        <p class="small muted" id="quick-msg" data-i18n="quickHint">Tenketsu reads it and fills the form for you. Check, then save.</p>
+      </div>
+
+      <form id="entry-form" class="card form" novalidate>
+        <input type="hidden" id="edit-id">
+        <div class="field">
+          <label for="f-date" data-i18n="fDate">Date</label>
+          <input type="date" id="f-date">
+          <p class="err" id="e-date" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="f-subject" data-i18n="fSubject">Subject</label>
+          <input id="f-subject" list="subject-list" autocomplete="off" maxlength="40" placeholder="Maths">
+          <datalist id="subject-list"></datalist>
+          <div class="chipset" id="subject-chips"></div>
+          <p class="err" id="e-subject" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="f-topic" data-i18n="fTopic">Topic</label>
+          <input id="f-topic" autocomplete="off" maxlength="80" placeholder="Quadratic equations">
+          <p class="err" id="e-topic" role="alert"></p>
+        </div>
+        <div class="field">
+          <label for="f-minutes" data-i18n="fMinutes">Minutes</label>
+          <input id="f-minutes" inputmode="numeric" autocomplete="off" placeholder="30">
+          <div class="chipset" id="minute-chips">
+            <button type="button" class="chip" data-min="15">15</button>
+            <button type="button" class="chip" data-min="25">25</button>
+            <button type="button" class="chip" data-min="45">45</button>
+            <button type="button" class="chip" data-min="60">60</button>
+            <button type="button" class="chip" data-min="90">90</button>
+          </div>
+          <p class="err" id="e-minutes" role="alert"></p>
+        </div>
+        <fieldset class="field">
+          <legend data-i18n="fConfidence">How confident do you feel?</legend>
+          <div class="conf" id="conf">
+            <label><input type="radio" name="confidence" value="1"><span>1<small data-i18n="c1">lost</small></span></label>
+            <label><input type="radio" name="confidence" value="2"><span>2<small data-i18n="c2">shaky</small></span></label>
+            <label><input type="radio" name="confidence" value="3"><span>3<small data-i18n="c3">okay</small></span></label>
+            <label><input type="radio" name="confidence" value="4"><span>4<small data-i18n="c4">good</small></span></label>
+            <label><input type="radio" name="confidence" value="5"><span>5<small data-i18n="c5">nailed it</small></span></label>
+          </div>
+          <p class="err" id="e-confidence" role="alert"></p>
+        </fieldset>
+        <div class="form-actions">
+          <button class="btn primary" type="submit" id="save-btn" data-i18n="saveSession">Save session</button>
+          <button class="btn ghost" type="button" id="cancel-edit" hidden data-i18n="cancelEdit">Cancel edit</button>
+        </div>
+        <p class="small" id="form-status" role="status"></p>
+      </form>
+
+      <div class="card focus-cta">
+        <div><h3 data-i18n="focusTitle">Focus timer</h3><p class="small muted" data-i18n="focusHint">25 minutes, no distractions. It logs itself when it ends.</p></div>
+        <button class="btn" id="open-focus" type="button" data-i18n="focusOpen">Open focus mode</button>
+      </div>
+    </section>
+
+    <!-- ======================= HISTORY (F2 F3 F4) ======================= -->
+    <section id="view-history" class="view" aria-labelledby="h-history">
+      <header class="top"><div><p class="eyebrow" id="history-count"></p><h1 id="h-history" data-i18n="historyTitle">History</h1></div></header>
+      <div class="card filters">
+        <input id="q" type="search" autocomplete="off" data-i18n-ph="searchPh" placeholder="Search subject or topic" aria-label="Search">
+        <select id="filter-subject" aria-label="Subject"></select>
+        <label class="small"><span data-i18n="from">From</span> <input type="date" id="filter-from"></label>
+        <label class="small"><span data-i18n="to">To</span> <input type="date" id="filter-to"></label>
+        <button class="btn ghost small" id="clear-filters" type="button" data-i18n="clear">Clear</button>
+      </div>
+      <p class="small muted" id="filter-summary"></p>
+      <div id="history"></div>
+    </section>
+
+    <!-- ======================= COACH ======================= -->
+    <section id="view-coach" class="view" aria-labelledby="h-coach">
+      <header class="top"><div><p class="eyebrow accent" data-i18n="coachEyebrow">On-device AI · nothing leaves your phone</p><h1 id="h-coach" data-i18n="coachTitle">Your study coach</h1></div></header>
+
+      <div class="grid2">
+        <div class="card insights">
+          <div class="card-head"><h3 data-i18n="insightsTitle">Insights from your data</h3><span class="tag" data-i18n="instant">instant</span></div>
+          <ul id="insights"></ul>
+        </div>
+        <div class="card review" id="review">
+          <div class="card-head"><h3 data-i18n="reviewTitle">Review cards</h3><span class="tag" id="due-count">0 due</span></div>
+          <div id="review-body"></div>
+          <details class="add-card">
+            <summary data-i18n="addCard">+ Add your own card</summary>
+            <form id="card-form" novalidate>
+              <input id="card-q" maxlength="200" data-i18n-ph="cardQ" placeholder="Question">
+              <input id="card-a" maxlength="300" data-i18n-ph="cardA" placeholder="Answer">
+              <button class="btn small" type="submit" data-i18n="addCardBtn">Add card</button>
+              <p class="err" id="card-error" role="alert"></p>
+            </form>
+          </details>
+        </div>
+      </div>
+
+      <div class="card chat">
+        <div class="card-head"><h3 data-i18n="chatTitle">Ask the coach</h3><span class="tag" id="ai-mode">offline</span></div>
+        <div id="ai-wake-box">
+          <p class="small muted" data-i18n="wakeHint">Downloads a small AI model (Qwen2.5 0.5B, about 400 MB) into your browser once. After that it works offline. Totally optional — everything else works without it.</p>
+          <button class="btn primary" id="ai-wake" type="button" data-i18n="wake">Wake up the coach</button>
+          <div class="bar" id="ai-progress" hidden><i id="ai-progress-fill"></i></div>
+          <p class="small" id="ai-status" role="status"></p>
+        </div>
+        <div id="ai-box" hidden>
+          <div class="chipset">
+            <button type="button" class="chip" data-ai="plan" data-i18n="aiPlan">Plan my week</button>
+            <button type="button" class="chip" data-ai="quiz" data-i18n="aiQuiz">Quiz me</button>
+            <button type="button" class="chip" data-ai="explain" data-i18n="aiExplain">Explain simply</button>
+          </div>
+          <ol class="log" id="ai-log" aria-live="polite"></ol>
+          <form id="ai-form" class="inline">
+            <input id="ai-input" autocomplete="off" data-i18n-ph="aiPh" placeholder="Ask anything about studying…">
+            <button class="btn primary" id="ai-send" type="submit" data-i18n="send">Send</button>
+          </form>
+          <p class="tiny muted" data-i18n="aiNote">Small AI — it can make mistakes. Check facts with your textbook.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= ME ======================= -->
+    <section id="view-me" class="view" aria-labelledby="h-me">
+      <header class="top"><div><p class="eyebrow" data-i18n="meEyebrow">Progress</p><h1 id="h-me" data-i18n="meTitle">You</h1></div></header>
+      <div class="grid3 stats-row">
+        <div class="card stat"><b id="s-total">0</b><span data-i18n="sTotal">hours total</span></div>
+        <div class="card stat"><b id="s-sessions">0</b><span data-i18n="sSessions">sessions</span></div>
+        <div class="card stat"><b id="s-freeze">0</b><span data-i18n="sFreeze">streak freezes</span></div>
+      </div>
+      <div class="card"><div class="card-head"><h3 data-i18n="badgesTitle">Badges</h3></div><div class="badges" id="badges"></div></div>
+      <div class="card">
+        <div class="card-head"><h3 data-i18n="dataTitle">Your data</h3></div>
+        <p class="small muted" data-i18n="dataHint">Saved only in this browser. No account, no server.</p>
+        <div class="inline wrap">
+          <button class="btn" id="load-sample" type="button" data-i18n="loadSample">Load sample week</button>
+          <button class="btn ghost" id="export" type="button" data-i18n="export">Download backup</button>
+          <button class="btn danger" id="reset" type="button" data-i18n="reset">Delete everything</button>
+          <button class="btn ghost" id="mute" type="button"></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Focus mode overlay -->
+  <div class="focus" id="focus" hidden role="dialog" aria-modal="true" aria-labelledby="focus-title">
+    <button class="x" id="focus-close" aria-label="Close">×</button>
+    <p class="eyebrow" id="focus-title" data-i18n="focusTitle">Focus timer</p>
+    <input id="focus-subject" list="subject-list" data-i18n-ph="fSubject" placeholder="Subject" maxlength="40">
+    <input id="focus-topic" data-i18n-ph="fTopic" placeholder="Topic" maxlength="80">
+    <div class="focus-ring">
+      <svg viewBox="0 0 240 240"><circle class="ring-bg" cx="120" cy="120" r="108"/><circle class="ring-fg" id="focus-ring" cx="120" cy="120" r="108"/></svg>
+      <b id="focus-time">25:00</b>
+    </div>
+    <div class="chipset center" id="focus-lengths">
+      <button type="button" class="chip" data-len="15">15</button>
+      <button type="button" class="chip on" data-len="25">25</button>
+      <button type="button" class="chip" data-len="45">45</button>
+    </div>
+    <div class="inline center">
+      <button class="btn primary" id="focus-go" type="button" data-i18n="start">Start</button>
+      <button class="btn ghost" id="focus-stop" type="button" data-i18n="finishEarly">Finish &amp; log</button>
+    </div>
+    <p class="err" id="focus-error" role="alert"></p>
+    <div id="focus-done" hidden>
+      <p data-i18n="howWasIt">Nice. How confident do you feel now?</p>
+      <div class="conf" id="focus-conf">
+        <button type="button" data-c="1">1</button><button type="button" data-c="2">2</button><button type="button" data-c="3">3</button><button type="button" data-c="4">4</button><button type="button" data-c="5">5</button>
+      </div>
     </div>
   </div>
-  <div id="quiz-offer" class="level-up" hidden>
-    <form class="level-card quiz-card" id="quiz-form">
-      <p class="kicker" data-i18n="quizKicker">Quick review</p>
-      <h2 data-i18n="quizTitle">Write 3 checks for yourself</h2>
-      <p class="lede" data-i18n="quizIntro">Optional. A question and an answer, saved only on this device. Skip if you want.</p>
-      <div class="quiz-grid">
-        <label class="field"><span data-i18n="quizQ1">Question 1</span><input id="quiz-q-1" type="text" maxlength="140" autocomplete="off"></label>
-        <label class="field"><span data-i18n="quizA1">Answer 1</span><input id="quiz-a-1" type="text" maxlength="140" autocomplete="off"></label>
-        <label class="field"><span data-i18n="quizQ2">Question 2</span><input id="quiz-q-2" type="text" maxlength="140" autocomplete="off"></label>
-        <label class="field"><span data-i18n="quizA2">Answer 2</span><input id="quiz-a-2" type="text" maxlength="140" autocomplete="off"></label>
-        <label class="field"><span data-i18n="quizQ3">Question 3</span><input id="quiz-q-3" type="text" maxlength="140" autocomplete="off"></label>
-        <label class="field"><span data-i18n="quizA3">Answer 3</span><input id="quiz-a-3" type="text" maxlength="140" autocomplete="off"></label>
-      </div>
-      <p id="quiz-error" class="error" role="alert"></p>
-      <div class="form-actions">
-        <button class="btn btn-primary" type="submit" data-i18n="quizSave">Save cards</button>
-        <button class="btn btn-ghost" type="button" id="quiz-skip" data-i18n="quizSkip">Skip</button>
-      </div>
-    </form>
-  </div>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
-  <script src="js/i18n.js"></script>
-  <script src="js/coach.js"></script>
-  <script src="js/stats.js"></script>
-  <script src="js/storage.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/fx.js"></script>
-  <script src="js/coach-ai.js"></script>
+
+  <!-- Level up -->
+  <div class="levelup" id="levelup" hidden><div><p class="eyebrow accent" data-i18n="levelUp">Level up!</p><b id="levelup-num">2</b><button class="btn primary" id="levelup-ok" data-i18n="nice">Let's go</button></div></div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer></script>
+  <script src="js/storage.js" defer></script>
+  <script src="js/stats.js" defer></script>
+  <script src="js/i18n.js" defer></script>
+  <script src="js/coach.js" defer></script>
+  <script src="js/smart.js" defer></script>
+  <script src="js/app.js" defer></script>
+  <script src="js/ai.js" defer></script>
 </body>
 </html>
