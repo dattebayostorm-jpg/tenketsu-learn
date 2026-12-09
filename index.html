@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1f4f4a">
+  <meta name="theme-color" content="#070b1a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="T-Learn">
   <link rel="manifest" href="manifest.webmanifest">
@@ -11,13 +11,17 @@
   <title>Tenketsu Learn</title>
   <meta name="description" content="Tenketsu Learn is a small study log. It shows where your study time went this week and which subject needs you back.">
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap">
   <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/theme-v2.css">
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
   <div class="app">
   <nav class="nav" aria-label="Sections">
     <button type="button" class="active" data-view="home" aria-current="page" data-i18n="navHome">Home</button>
+    <button type="button" data-view="coach" class="nav-ai">AI Coach</button>
     <button type="button" data-view="log" data-i18n="navLog">Log</button>
     <button type="button" data-view="history" data-i18n="navHistory">History</button>
     <button type="button" data-view="review" data-i18n="navReview">Review</button>
@@ -179,6 +183,29 @@
           </div>
           <p id="sample-status" class="success" role="status"></p>
         </article>
+      </section>
+
+      <section id="view-coach" class="view">
+        <div class="card coach-card">
+          <p class="kicker">AI Coach</p>
+          <h2>Your study coach, running on your device</h2>
+          <p class="lede">Ask how to study anything, get a plan for your week, or get quizzed. The AI runs inside this browser, so your study data never leaves your phone. It is a small AI and can make mistakes.</p>
+          <p class="hint" id="coach-status">Tap the button to wake the coach. The first time it downloads once (about 400 MB on Wi-Fi is best).</p>
+          <div class="bar" id="coach-progress" hidden><div class="bar-fill" id="coach-progress-fill" style="width:0%"></div></div>
+          <button type="button" class="btn btn-primary" id="coach-wake">Wake up the coach</button>
+          <div id="coach-box" hidden>
+            <div class="coach-chips" role="group" aria-label="Coach tools">
+              <button type="button" class="chip" data-coach="plan">Plan my week</button>
+              <button type="button" class="chip" data-coach="quiz">Quiz me</button>
+              <button type="button" class="chip" data-coach="explain">Explain simply</button>
+            </div>
+            <ul class="coach-log" id="coach-log" aria-live="polite"></ul>
+            <form class="coach-form" id="coach-form">
+              <input id="coach-input" type="text" maxlength="300" autocomplete="off" placeholder="e.g. How do I revise Thermodynamics in 3 days?" aria-label="Message the coach">
+              <button type="submit" class="btn btn-primary" id="coach-send">Send</button>
+            </form>
+          </div>
+        </div>
       </section>
 
       <section id="view-log" class="view card">
@@ -395,5 +422,7 @@
   <script src="js/stats.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/coach-ai.js"></script>
 </body>
 </html>

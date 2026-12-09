@@ -503,7 +503,25 @@
     });
   }
 
+  /* Keyboard-smash check for typed text (e.g. "jbnjhvdkujh"): Latin text with no vowels in a long word,
+     5+ consonants in a row, or one letter repeated 4+ times. Hindi/Telugu text is never flagged. */
+  function looksLikeJunk(text) {
+    var t = String(text || "").trim().toLowerCase();
+    if (!t) return false;
+    if (/[^ -]/.test(t)) return false;
+    var words = t.match(/[a-z]+/g) || [];
+    if (!words.length) return false;
+    var bad = 0;
+    words.forEach(function (w) {
+      if (w.length >= 5 && !/[aeiouy]/.test(w)) bad += 1;
+      else if (/[bcdfghjklmnpqrstvwxz]{5,}/.test(w)) bad += 1;
+      else if (/(.){3,}/.test(w)) bad += 1;
+    });
+    return bad > 0 && bad >= Math.ceil(words.length / 2);
+  }
+
   root.TenketsuStats = {
+    looksLikeJunk: looksLikeJunk,
     STREAK_MINUTES: STREAK_MINUTES,
     XP_PER_LEVEL: XP_PER_LEVEL,
     toISODate: toISODate,

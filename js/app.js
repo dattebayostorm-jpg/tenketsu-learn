@@ -505,6 +505,34 @@
     openQuiz();
   }
 
+
+  /* Bridge for the AI Coach (coach-ai.js): read-only numbers, and a way to add flashcards. */
+  window.TenketsuApp = {
+    snapshot: function () {
+      var now = new Date();
+      var weak = stats.weakestSubject(entries), quiet = stats.neglectedSubject(entries, now);
+      var subjects = {};
+      entries.forEach(function (e) { subjects[e.subject] = (subjects[e.subject] || 0) + (Number(e.minutes) || 0); });
+      return {
+        goalHours: goalHours, weekMinutes: stats.weekMinutes(entries, now), subjects: subjects,
+        weakest: weak ? weak.subject : null, quiet: quiet ? quiet.subject : null,
+        topics: entries.slice(0, 12).map(function (e) { return { subject: e.subject, topic: e.topic, confidence: e.confidence }; }),
+        lang: i18n.current ? i18n.current() : "en"
+      };
+    },
+    addCards: function (list) {
+      var iso = stats.toISODate(new Date());
+      var made = (list || []).filter(function (c) { return c && c.question && c.answer && !stats.looksLikeJunk(c.question); }).map(function (c, i) {
+        return { id: "card-" + Date.now().toString(36) + "-ai" + i, question: String(c.question).slice(0, 200), answer: String(c.answer).slice(0, 300), box: 0, due: iso, createdAt: Date.now() + i };
+      });
+      if (!made.length) return 0;
+      cards = cards.concat(made);
+      try { store.writeJSON(store.KEYS.cards, cards); } catch (err) { cards = cards.slice(0, cards.length - made.length); return 0; }
+      renderAll();
+      return made.length;
+    }
+  };
+
   function saveCardsFromQuiz() {
     var iso = stats.toISODate(new Date());
     var made = [];
@@ -514,6 +542,7 @@
       var answer = $("quiz-a-" + i).value.trim();
       if (!question && !answer) continue;
       if (!question || !answer) return { ok: false, code: "quizNeed" };
+      if (stats.looksLikeJunk(question) || stats.looksLikeJunk(answer)) return { ok: false, code: "quizJunk" };
       made.push({
         id: "card-" + Date.now().toString(36) + "-" + i + "-" + Math.random().toString(36).slice(2, 6),
         question: question,
