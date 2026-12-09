@@ -15,3 +15,9 @@ node_modules/
 REPORT.md
 tests/ui-check.js
 tests/capture.js
+
+# Private planning files (never published)
+VIDEO_SCRIPT.md
+CURSOR_LEARN.md
+.claude/
+video/

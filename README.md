@@ -139,7 +139,7 @@ The first visit needs a network so Chart.js can load. After that, the service wo
 
 ## Tools used
 
-- Claude, on earlier passes of the study log
+- Claude (Anthropic): planning, code review and explanations
 - Cursor, with Grok, to turn the log into Tenketsu Learn and check it in the browser
 - [Chart.js 4.4.6](https://www.chartjs.org/) from the jsDelivr CDN (MIT licence)
 - [Transformers.js 3.7.6](https://huggingface.co/docs/transformers.js) and the optional on-device model `Xenova/LaMini-Flan-T5-77M`, only if the coach button is pressed
