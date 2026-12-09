@@ -170,6 +170,89 @@ check("broken saved rows are rejected", S.isSavedEntry({
 check("goal words are rejected", S.validateGoal("ten").code === "goal-invalid");
 check("goal of 10 hours becomes 600 minutes", S.validateGoal("10").minutes === 600);
 
+check("sample day finishes the 30 minute quest only", (function () {
+  var quests = S.questStatus(sample, today);
+  return quests[0].id === "study30" && quests[0].done && !quests[1].done && !quests[2].done && quests[2].subject === "History";
+})());
+
+check("two subjects today finishes the second quest", (function () {
+  var rows = sample.slice();
+  rows.push({ id: "extra-2", date: "2026-12-08", subject: "Maths", topic: "Sums", minutes: 10, confidence: 3, createdAt: 3 });
+  var quests = S.questStatus(rows, today);
+  return quests[1].done && quests[1].current === 2;
+})());
+
+check("revising History today finishes the weak quest", (function () {
+  var rows = sample.slice();
+  rows.push({ id: "extra-h", date: "2026-12-08", subject: "History", topic: "Dates", minutes: 10, confidence: 3, createdAt: 4 });
+  return S.questStatus(rows, today)[2].done;
+})());
+
+check("bonus XP counts a finished claimed quest once", (function () {
+  var claims = { days: { "2026-12-08": ["study30", "twoSubjects"] } };
+  return S.bonusXP(sample, claims) === 20 && S.totalXP(sample, S.bonusXP(sample, claims)) === 305;
+})());
+
+check("bonus XP drops if the session that earned it is gone", S.bonusXP([], { days: { "2026-12-08": ["study30"] } }) === 0);
+
+check("freeze state leaves the sample streak at 4", (function () {
+  var result = S.streakWithFreeze(sample, today, { bank: 0, awarded: 0, bridged: [] });
+  return result.streak === 4 && result.bank === 0;
+})());
+
+check("seven study days earn one freeze", (function () {
+  var rows = [];
+  var i;
+  for (i = 0; i < 7; i += 1) {
+    rows.push({ id: "d" + i, date: S.addDays("2026-12-08", -i), subject: "Maths", topic: "A", minutes: 20, confidence: 3, createdAt: i });
+  }
+  var result = S.streakWithFreeze(rows, today, { bank: 0, awarded: 0, bridged: [] });
+  var again = S.streakWithFreeze(rows, today, result);
+  return result.streak === 7 && result.bank === 1 && result.awarded === 1 && again.bank === 1;
+})());
+
+check("one freeze saves a single missed day", (function () {
+  var rows = [];
+  var i;
+  for (i = 0; i < 7; i += 1) {
+    rows.push({ id: "g" + i, date: S.addDays("2026-12-06", -i), subject: "Maths", topic: "A", minutes: 20, confidence: 3, createdAt: i });
+  }
+  var saved = S.streakWithFreeze(rows, today, { bank: 1, awarded: 1, bridged: [] });
+  var again = S.streakWithFreeze(rows, today, saved);
+  return saved.streak === 7 && saved.bank === 0 && saved.bridged.indexOf("2026-12-07") !== -1 && again.bank === 0 && again.streak === 7;
+})());
+
+check("a freeze is not spent when it cannot reconnect the streak", (function () {
+  var rows = [{ id: "old", date: "2026-11-20", subject: "Maths", topic: "A", minutes: 20, confidence: 3, createdAt: 1 }];
+  var result = S.streakWithFreeze(rows, today, { bank: 1, awarded: 0, bridged: [] });
+  return result.streak === 0 && result.bank === 1 && result.bridged.length === 0;
+})());
+
+check("weekly recap names the fullest day and the top subject", (function () {
+  var recap = S.weeklyRecap(sample, today, null);
+  return recap.minutes === 210 && recap.bestDay.iso === "2026-12-07" && recap.bestDay.minutes === 75 && recap.topSubject.subject === "Maths" && recap.xp === 210;
+})());
+
+check("weekly recap adds quest XP earned inside the window", (function () {
+  var recap = S.weeklyRecap(sample, today, { days: { "2026-12-08": ["study30"] } });
+  return recap.xp === 230;
+})());
+
+check("a right answer waits 1, then 3, then 7 days", (function () {
+  var first = S.scheduleReview(true, 0, "2026-12-08");
+  var second = S.scheduleReview(true, first.box, "2026-12-08");
+  var third = S.scheduleReview(true, second.box, "2026-12-08");
+  var later = S.scheduleReview(true, 5, "2026-12-08");
+  return first.due === "2026-12-09" && first.box === 1 && second.due === "2026-12-11" && second.box === 2 && third.due === "2026-12-15" && third.box === 3 && later.due === "2026-12-15";
+})());
+
+check("a wrong answer comes back tomorrow", (function () {
+  var next = S.scheduleReview(false, 3, "2026-12-08");
+  return next.due === "2026-12-09" && next.box === 0;
+})());
+
+check("a card is due on its day and not before", S.isCardDue({ due: "2026-12-08" }, "2026-12-08") && !S.isCardDue({ due: "2026-12-09" }, "2026-12-08"));
+
 if (failed) {
   console.error(failed + " check(s) failed");
   process.exit(1);

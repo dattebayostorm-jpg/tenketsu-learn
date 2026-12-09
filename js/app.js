@@ -21,6 +21,48 @@
   var pendingDeleteId = null;
   var deleteTimer = null;
   var filter = { subject: "all", from: "", to: "", q: "" };
+  var cards = loadCards();
+  var questState = loadQuestState();
+  var freezeState = loadFreezeState();
+  var liveFreeze = { streak: 0, bank: freezeState.bank, awarded: freezeState.awarded, bridged: freezeState.bridged.slice() };
+  var muted = loadMuted();
+  var canBeep = false;
+  var audioCtx = null;
+  var popIds = [];
+  var questPopTimer = null;
+  var armSounds = false;
+  var pendingQuestSound = false;
+  var quizWaiting = false;
+  var reviewId = null;
+  var reviewOpen = false;
+
+  function loadCards() {
+    var saved = store.readJSON(store.KEYS.cards, []);
+    if (!Array.isArray(saved)) return [];
+    return saved.filter(function (card) {
+      return card && typeof card.id === "string" && card.question && card.answer && typeof card.due === "string";
+    });
+  }
+
+  function loadQuestState() {
+    var saved = store.readJSON(store.KEYS.quests, null);
+    if (!saved || typeof saved !== "object" || !saved.days || typeof saved.days !== "object") return { days: {} };
+    return saved;
+  }
+
+  function loadFreezeState() {
+    var saved = store.readJSON(store.KEYS.freeze, null);
+    if (!saved || typeof saved !== "object") return { bank: 0, awarded: 0, bridged: [] };
+    return {
+      bank: typeof saved.bank === "number" && saved.bank > 0 ? Math.floor(saved.bank) : 0,
+      awarded: typeof saved.awarded === "number" && saved.awarded > 0 ? Math.floor(saved.awarded) : 0,
+      bridged: Array.isArray(saved.bridged) ? saved.bridged.filter(function (iso) { return typeof iso === "string"; }) : []
+    };
+  }
+
+  function loadMuted() {
+    return store.readJSON(store.KEYS.mute, false) === true;
+  }
 
   function loadGoal() {
     var saved = store.readJSON(store.KEYS.goal, null);
@@ -94,12 +136,57 @@
 
   function renderAll() {
     // Edit, delete, and a new session all come through here, so totals move at once.
+    syncFreeze();
+    var quests = syncQuests();
     renderSubjectOptions();
     renderHistory();
     renderDashboard();
     renderAlerts();
     renderExtras();
+    renderQuests(quests);
+    renderRecap();
+    renderReview();
     renderCoach();
+    renderMascot();
+  }
+
+  function syncFreeze() {
+    var next = stats.streakWithFreeze(entries, new Date(), freezeState);
+    var same = next.bank === freezeState.bank && next.awarded === freezeState.awarded && next.bridged.join("|") === freezeState.bridged.join("|");
+    freezeState = { bank: next.bank, awarded: next.awarded, bridged: next.bridged };
+    liveFreeze = next;
+    if (!same) {
+      try { store.writeJSON(store.KEYS.freeze, freezeState); } catch (err) { /* the page still shows the streak */ }
+    }
+  }
+
+  function syncQuests() {
+    var iso = stats.toISODate(new Date());
+    var status = stats.questStatus(entries, new Date());
+    if (!questState.days) questState.days = {};
+    var claimed = questState.days[iso] ? questState.days[iso].slice() : [];
+    var added = [];
+    status.forEach(function (quest) {
+      if (quest.done && claimed.indexOf(quest.id) === -1) added.push(quest.id);
+    });
+    if (added.length) {
+      questState.days[iso] = claimed.concat(added);
+      popIds = added.slice();
+      if (armSounds) pendingQuestSound = true;
+      try { store.writeJSON(store.KEYS.quests, questState); } catch (err) {
+        $("form-status").textContent = i18n.t("storageFull");
+      }
+      clearTimeout(questPopTimer);
+      questPopTimer = setTimeout(function () {
+        popIds = [];
+        renderQuests(stats.questStatus(entries, new Date()));
+      }, 700);
+    }
+    return status;
+  }
+
+  function bonusNow() {
+    return stats.bonusXP(entries, questState);
   }
 
   function renderCoach() {
@@ -112,7 +199,7 @@
       neglected: !!neglected,
       weakest: !!weak,
       gap: !!gap,
-      streak: stats.studyStreak(entries, now),
+      streak: liveFreeze.streak,
       todayMinutes: stats.minutesOnDate(entries, stats.toISODate(now)),
       streakMinutes: stats.STREAK_MINUTES
     });
@@ -130,17 +217,95 @@
   }
 
   function showLevelUp(level) {
+    pendingQuestSound = false;
     $("level-up-num").textContent = i18n.t("levelName", { n: level });
     $("level-up").hidden = false;
+    beep("level");
+    renderMascot();
+    $("level-up-close").focus();
+  }
+
+  function closeLevelUp() {
+    $("level-up").hidden = true;
+    renderMascot();
+    if (quizWaiting) {
+      quizWaiting = false;
+      openQuiz();
+    }
   }
 
   function levelNow() {
-    return stats.levelFromXP(stats.totalXP(entries));
+    return stats.levelFromXP(stats.totalXP(entries, bonusNow()));
+  }
+
+  function playQuestSound() {
+    if (!pendingQuestSound) return;
+    pendingQuestSound = false;
+    beep("quest");
+  }
+
+  function beep(kind) {
+    if (muted || !canBeep) return;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var ctx = audioCtx;
+      function tone(freq, at, dur) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        var start = ctx.currentTime + at;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(0.06, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.start(start);
+        osc.stop(start + dur + 0.02);
+      }
+      if (kind === "level") {
+        tone(523, 0, 0.12);
+        tone(659, 0.11, 0.14);
+        tone(784, 0.22, 0.2);
+      } else {
+        tone(660, 0, 0.09);
+        tone(880, 0.08, 0.12);
+      }
+    } catch (err) {
+      // A blocked sound must not stop the log from saving.
+    }
+  }
+
+  function renderMute() {
+    var button = $("mute");
+    button.setAttribute("aria-pressed", muted ? "true" : "false");
+    button.setAttribute("aria-label", muted ? i18n.t("muteOff") : i18n.t("muteOn"));
+  }
+
+  function renderMascot() {
+    var mood = "calm";
+    var label = i18n.t("mascotCalm");
+    if (!$("level-up").hidden) {
+      mood = "cheer";
+      label = i18n.t("mascotCheer");
+    } else if (stats.questStatus(entries, new Date()).some(function (quest) { return quest.done; })) {
+      mood = "happy";
+      label = i18n.t("mascotHappy");
+    } else if (stats.minutesOnDate(entries, stats.toISODate(new Date())) === 0) {
+      mood = "sleepy";
+      label = i18n.t("mascotSleepy");
+    }
+    $("mascot").setAttribute("data-mood", mood);
+    $("mascot").setAttribute("aria-label", label);
+    $("mascot-level").setAttribute("aria-label", i18n.t("mascotCheer"));
   }
 
   function renderExtras() {
     var now = new Date();
-    var streak = stats.studyStreak(entries, now);
+    var streak = liveFreeze.streak;
     var todayIso = stats.toISODate(now);
     var todayMins = stats.minutesOnDate(entries, todayIso);
     $("streak-count").textContent = streak === 1 ? i18n.t("streakOne") : i18n.t("streakMany", { n: streak });
@@ -150,15 +315,21 @@
     }
     $("streak-hint").textContent = hint;
     $("streak-dots").innerHTML = stats.dayMarks(entries, now).map(function (mark) {
-      return '<span class="dot' + (mark.counted ? " is-on" : "") + '" title="' + mark.iso + '"></span>';
+      var frozen = !mark.counted && liveFreeze.bridged.indexOf(mark.iso) !== -1;
+      var dotClass = mark.counted ? " is-on" : frozen ? " is-freeze" : "";
+      return '<span class="dot' + dotClass + '" title="' + mark.iso + '"></span>';
     }).join("");
 
-    var xp = stats.totalXP(entries);
+    var xp = stats.totalXP(entries, bonusNow());
     var level = stats.levelFromXP(xp);
     var into = stats.xpIntoLevel(xp);
     $("level-label").textContent = i18n.t("levelName", { n: level });
     $("xp-label").textContent = i18n.t("xpLine", { into: into, per: stats.XP_PER_LEVEL, next: level + 1 });
     $("xp-fill").style.width = into + "%";
+    $("hud-streak-num").textContent = String(streak);
+    $("hud-streak").setAttribute("aria-label", streak === 1 ? i18n.t("hudStreakOne") : i18n.t("hudStreak", { n: streak }));
+    $("hud-xp").textContent = i18n.t("hudXP", { n: xp });
+    $("hud-level").textContent = i18n.t("hudLevel", { n: level });
 
     var target = stats.dailyTargetMinutes(goalHours);
     var ring = $("daily-ring");
@@ -175,10 +346,200 @@
       $("daily-pct").textContent = Math.round((todayMins / target) * 100) + "%";
       $("daily-caption").textContent = i18n.t("dailyLine", { done: todayMins, target: target });
     }
+    paintHudRing(todayMins, target);
 
-    $("badge-grid").innerHTML = stats.badges(entries, goalHours, now).map(function (badge) {
-      return '<article class="badge' + (badge.earned ? " is-earned" : "") + '"><h3>' + escapeHtml(i18n.t("badge_" + badge.id + "_name")) + "</h3><p>" + escapeHtml(i18n.t("badge_" + badge.id + "_how")) + "</p></article>";
+    var bank = liveFreeze.bank;
+    var freezeText = bank === 1 ? i18n.t("freezeOne") : bank ? i18n.t("freezeLine", { n: bank }) : i18n.t("freezeZero");
+    $("freeze-home").textContent = freezeText;
+    $("freeze-line").textContent = freezeText;
+    renderMute();
+
+    $("badge-grid").innerHTML = stats.badges(entries, goalHours, now, streak).map(function (badge) {
+      var stateWord = badge.earned ? i18n.t("badgeUnlocked") : i18n.t("badgeLocked");
+      return '<article class="badge' + (badge.earned ? " is-earned" : "") + '"><p class="kicker">' + escapeHtml(stateWord) + "</p><h3>" + escapeHtml(i18n.t("badge_" + badge.id + "_name")) + "</h3><p>" + escapeHtml(i18n.t("badge_" + badge.id + "_how")) + "</p></article>";
     }).join("");
+  }
+
+  function paintHudRing(todayMins, target) {
+    var hudRing = $("hud-ring");
+    var hudCirc = 87.96;
+    var wrap = $("hud-ring-wrap");
+    wrap.setAttribute("role", "img");
+    if (!target) {
+      hudRing.style.strokeDashoffset = String(hudCirc);
+      hudRing.setAttribute("stroke", "#b84e2a");
+      wrap.setAttribute("aria-label", i18n.t("dailyNeedGoal"));
+      return;
+    }
+    var ratio = Math.min(1, todayMins / target);
+    hudRing.style.strokeDashoffset = String(hudCirc * (1 - ratio));
+    hudRing.setAttribute("stroke", todayMins >= target ? "#1f6b45" : "#b84e2a");
+    wrap.setAttribute("aria-label", i18n.t("dailyLine", { done: todayMins, target: target }));
+  }
+
+  function questCopy(quest) {
+    if (quest.id === "study30") {
+      return { name: i18n.t("questStudy"), how: i18n.t("questStudyHow", { current: Math.min(quest.current, quest.target) }) };
+    }
+    if (quest.id === "twoSubjects") {
+      return { name: i18n.t("questTwo"), how: i18n.t("questTwoHow", { current: Math.min(quest.current, quest.target) }) };
+    }
+    if (!quest.subject) return { name: i18n.t("questWeak"), how: i18n.t("questWeakNeed") };
+    return { name: i18n.t("questWeak"), how: i18n.t("questWeakHow", { subject: quest.subject }) };
+  }
+
+  function renderQuests(status) {
+    var rows = status || stats.questStatus(entries, new Date());
+    $("quest-list").innerHTML = rows.map(function (quest) {
+      var copy = questCopy(quest);
+      var just = popIds.indexOf(quest.id) !== -1;
+      return '<li class="quest' + (quest.done ? " is-done" : "") + (just ? " is-just-done" : "") + '">' +
+        '<span class="check" aria-hidden="true">' + (quest.done ? "✓" : "") + "</span>" +
+        "<div><h3>" + escapeHtml(copy.name) + "</h3><p>" + escapeHtml(copy.how) + "</p></div>" +
+        '<span class="quest-reward">' + escapeHtml(quest.done ? i18n.t("questDone") : i18n.t("questReward", { n: quest.reward })) + "</span></li>";
+    }).join("");
+  }
+
+  function renderRecap() {
+    var recap = stats.weeklyRecap(entries, new Date(), questState);
+    if (!recap.minutes) {
+      $("recap").innerHTML = '<p class="lede">' + escapeHtml(i18n.t("recapEmpty")) + "</p>";
+      return;
+    }
+    var lines = [i18n.t("recapMinutes", { amount: durationPhrase(recap.minutes) })];
+    if (recap.bestDay) lines.push(i18n.t("recapBest", { when: formatWhen(recap.bestDay.iso), amount: durationPhrase(recap.bestDay.minutes) }));
+    if (recap.topSubject) lines.push(i18n.t("recapTop", { subject: recap.topSubject.subject, amount: durationPhrase(recap.topSubject.minutes) }));
+    lines.push(i18n.t("recapXP", { n: recap.xp }));
+    $("recap").innerHTML = '<ul class="recap-list">' + lines.map(function (line) {
+      return "<li>" + escapeHtml(line) + "</li>";
+    }).join("") + "</ul>";
+  }
+
+  function dueCards() {
+    var iso = stats.toISODate(new Date());
+    return cards.filter(function (card) {
+      return stats.isCardDue(card, iso);
+    }).sort(function (a, b) {
+      if (a.due !== b.due) return a.due < b.due ? -1 : 1;
+      return (a.createdAt || 0) - (b.createdAt || 0);
+    });
+  }
+
+  function renderReview() {
+    var due = dueCards();
+    var iso = stats.toISODate(new Date());
+    var upcoming = cards.slice().sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; })[0];
+    if (!due.length) {
+      $("review-count").textContent = i18n.t("reviewNone");
+      $("review-empty").hidden = false;
+      $("review-empty").textContent = upcoming && upcoming.due > iso ? i18n.t("reviewNext", { when: formatWhen(upcoming.due) }) : i18n.t("reviewNone");
+      $("review-card").hidden = true;
+      $("home-review-meta").textContent = $("review-empty").textContent;
+      reviewId = null;
+    } else {
+      $("review-count").textContent = due.length === 1 ? i18n.t("reviewLeftOne") : i18n.t("reviewLeft", { n: due.length });
+      $("home-review-meta").textContent = $("review-count").textContent;
+      $("review-empty").hidden = true;
+      $("review-card").hidden = false;
+      if (!reviewId || !due.some(function (card) { return card.id === reviewId; })) {
+        reviewId = due[0].id;
+        reviewOpen = false;
+      }
+      var card = due.filter(function (item) { return item.id === reviewId; })[0];
+      $("review-question").textContent = card.question;
+      $("review-answer").textContent = card.answer;
+      $("review-answer").hidden = !reviewOpen;
+      $("review-answer-label").hidden = !reviewOpen;
+      $("review-show").hidden = reviewOpen;
+      $("review-right").hidden = !reviewOpen;
+      $("review-wrong").hidden = !reviewOpen;
+    }
+    if (!cards.length) {
+      $("review-all").innerHTML = '<p class="lede">' + escapeHtml(i18n.t("reviewAllEmpty")) + "</p>";
+      return;
+    }
+    var sorted = cards.slice().sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
+    $("review-all").innerHTML = sorted.map(function (card) {
+      return '<article class="review-row"><h3>' + escapeHtml(card.question) + '</h3><p class="meta">' + escapeHtml(i18n.t("cardMeta", { when: formatWhen(card.due) })) + "</p></article>";
+    }).join("");
+  }
+
+  function answerCard(correct) {
+    var iso = stats.toISODate(new Date());
+    cards = cards.map(function (card) {
+      if (card.id !== reviewId) return card;
+      var next = stats.scheduleReview(correct, card.box || 0, iso);
+      return { id: card.id, question: card.question, answer: card.answer, box: next.box, due: next.due, createdAt: card.createdAt };
+    });
+    reviewId = null;
+    reviewOpen = false;
+    try {
+      store.writeJSON(store.KEYS.cards, cards);
+    } catch (err) {
+      $("review-count").textContent = i18n.t("storageFull");
+    }
+    renderReview();
+  }
+
+  function openQuiz() {
+    var i;
+    for (i = 1; i <= 3; i += 1) {
+      $("quiz-q-" + i).value = "";
+      $("quiz-a-" + i).value = "";
+    }
+    $("quiz-error").textContent = "";
+    $("quiz-offer").hidden = false;
+    $("quiz-q-1").focus();
+  }
+
+  function closeQuiz() {
+    $("quiz-offer").hidden = true;
+    quizWaiting = false;
+  }
+
+  function offerQuiz() {
+    if (!$("level-up").hidden) {
+      quizWaiting = true;
+      return;
+    }
+    openQuiz();
+  }
+
+  function saveCardsFromQuiz() {
+    var iso = stats.toISODate(new Date());
+    var made = [];
+    var i;
+    for (i = 1; i <= 3; i += 1) {
+      var question = $("quiz-q-" + i).value.trim();
+      var answer = $("quiz-a-" + i).value.trim();
+      if (!question && !answer) continue;
+      if (!question || !answer) return { ok: false, code: "quizNeed" };
+      made.push({
+        id: "card-" + Date.now().toString(36) + "-" + i + "-" + Math.random().toString(36).slice(2, 6),
+        question: question,
+        answer: answer,
+        box: 0,
+        due: iso,
+        createdAt: Date.now() + i
+      });
+    }
+    if (!made.length) return { ok: false, code: "quizEmpty" };
+    cards = cards.concat(made);
+    try {
+      store.writeJSON(store.KEYS.cards, cards);
+    } catch (err) {
+      cards = cards.slice(0, cards.length - made.length);
+      return { ok: false, code: "storageFull" };
+    }
+    return { ok: true };
+  }
+
+  function noteProgress(levelBefore) {
+    armSounds = true;
+    renderAll();
+    armSounds = false;
+    if (levelNow() > levelBefore) showLevelUp(levelNow());
+    else playQuestSound();
   }
 
   function renderAlerts() {
@@ -258,6 +619,7 @@
   function renderChart(rows) {
     var empty = $("chart-empty");
     var box = $("chart-box");
+    if (!$("view-home").classList.contains("active")) return;
     if (!rows.length || typeof Chart === "undefined") {
       if (chart) {
         chart.destroy();
@@ -362,9 +724,13 @@
     Array.prototype.forEach.call(document.querySelectorAll(".view"), function (view) {
       view.classList.toggle("active", view.id === "view-" + name);
     });
-    Array.prototype.forEach.call(document.querySelectorAll(".tabbar button"), function (tab) {
-      tab.classList.toggle("active", tab.getAttribute("data-view") === name);
+    Array.prototype.forEach.call(document.querySelectorAll(".nav button"), function (tab) {
+      var on = tab.getAttribute("data-view") === name;
+      tab.classList.toggle("active", on);
+      if (on) tab.setAttribute("aria-current", "page");
+      else tab.removeAttribute("aria-current");
     });
+    if (name === "home") renderDashboard();
   }
 
   function setEditMode(on) {
@@ -419,6 +785,7 @@
 
   $("entry-form").addEventListener("submit", function (event) {
     event.preventDefault();
+    canBeep = true;
     var result = stats.validateEntryFields(readForm(), new Date());
     showErrors(result.errors);
     if (!result.ok) {
@@ -426,6 +793,7 @@
       return;
     }
     var levelBefore = levelNow();
+    var isNew = !editingId;
     if (editingId) {
       entries = entries.map(function (entry) {
         if (entry.id !== editingId) return entry;
@@ -456,8 +824,8 @@
       persist();
       $("form-status").textContent = i18n.t("addedStatus");
     }
-    if (levelNow() > levelBefore) showLevelUp(levelNow());
-    renderAll();
+    noteProgress(levelBefore);
+    if (isNew) offerQuiz();
   });
 
   $("cancel-edit").addEventListener("click", cancelEdit);
@@ -477,8 +845,7 @@
       clearTimeout(deleteTimer);
       if (editingId === id) cancelEdit();
       persist();
-      if (levelNow() > levelBeforeDelete) showLevelUp(levelNow());
-      renderAll();
+      noteProgress(levelBeforeDelete);
       return;
     }
     pendingDeleteId = id;
@@ -545,16 +912,59 @@
     paintConfidence();
   });
 
-  document.querySelector(".tabbar").addEventListener("click", function (event) {
+  document.querySelector(".nav").addEventListener("click", function (event) {
     var button = event.target.closest("[data-view]");
     if (!button) return;
     showView(button.getAttribute("data-view"));
   });
 
   $("level-up").addEventListener("click", function (event) {
-    if (event.target === $("level-up") || event.target.id === "level-up-close") {
-      $("level-up").hidden = true;
+    if (event.target === $("level-up") || event.target.id === "level-up-close") closeLevelUp();
+  });
+
+  $("mute").addEventListener("click", function () {
+    muted = !muted;
+    try { store.writeJSON(store.KEYS.mute, muted); } catch (err) { /* the toggle still works this visit */ }
+    renderMute();
+  });
+
+  $("home-review-now").addEventListener("click", function () {
+    showView("review");
+    if (!$("review-show").hidden) $("review-show").focus();
+  });
+
+  $("review-show").addEventListener("click", function () {
+    reviewOpen = true;
+    renderReview();
+    $("review-right").focus();
+  });
+
+  $("review-right").addEventListener("click", function () { answerCard(true); });
+  $("review-wrong").addEventListener("click", function () { answerCard(false); });
+
+  $("quiz-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var saved = saveCardsFromQuiz();
+    if (!saved.ok) {
+      $("quiz-error").textContent = i18n.t(saved.code);
+      return;
     }
+    closeQuiz();
+    showView("review");
+    renderReview();
+    $("review-count").textContent = i18n.t("quizSaved") + " " + $("review-count").textContent;
+  });
+
+  $("quiz-skip").addEventListener("click", closeQuiz);
+
+  document.addEventListener("pointerdown", function () { canBeep = true; });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    if (!$("quiz-offer").hidden) {
+      closeQuiz();
+      return;
+    }
+    if (!$("level-up").hidden) closeLevelUp();
   });
 
   var coachBusy = false;
@@ -603,8 +1013,7 @@
       $("goal-hours").value = "10";
     }
     persist();
-    if (levelNow() > levelBefore) showLevelUp(levelNow());
-    renderAll();
+    noteProgress(levelBefore);
     $("sample-status").textContent = added ? i18n.t("practiceAdded") : i18n.t("practiceExists");
   });
 
@@ -624,6 +1033,13 @@
     clearArmed = false;
     clearTimeout(clearTimer);
     entries = [];
+    cards = [];
+    questState = { days: {} };
+    freezeState = { bank: 0, awarded: 0, bridged: [] };
+    liveFreeze = { streak: 0, bank: 0, awarded: 0, bridged: [] };
+    reviewId = null;
+    reviewOpen = false;
+    popIds = [];
     goalHours = null;
     filter = { subject: "all", from: "", to: "", q: "" };
     pendingDeleteId = null;
@@ -633,6 +1049,9 @@
       store.remove(store.KEYS.entries);
       store.remove(store.KEYS.goal);
       store.remove(store.KEYS.timer);
+      store.remove(store.KEYS.cards);
+      store.remove(store.KEYS.quests);
+      store.remove(store.KEYS.freeze);
     } catch (err) { /* already empty */ }
     $("goal-hours").value = "";
     $("goal-error").textContent = "";
@@ -735,10 +1154,10 @@
       createdAt: Date.now()
     });
     persist();
-    if (levelNow() > levelBefore) showLevelUp(levelNow());
-    renderAll();
+    noteProgress(levelBefore);
     renderTimer();
     $("timer-status").textContent = i18n.t("timerLogged", { minutes: minutes, subject: subject });
+    if (canBeep) offerQuiz();
   }
 
   function startTimer() {

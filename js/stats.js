@@ -316,8 +316,8 @@
     return marks;
   }
 
-  function totalXP(entries) {
-    return sumMinutes(entries);
+  function totalXP(entries, bonus) {
+    return sumMinutes(entries) + (bonus || 0);
   }
 
   function levelFromXP(xp) {
@@ -333,9 +333,9 @@
     return Math.max(1, Math.round((goalHours * 60) / 7));
   }
 
-  function badges(entries, goalHours, today) {
+  function badges(entries, goalHours, today, streakOverride) {
     var mins = weekMinutes(entries, today);
-    var streak = studyStreak(entries, today);
+    var streak = typeof streakOverride === "number" ? streakOverride : studyStreak(entries, today);
     var goalMins = typeof goalHours === "number" && goalHours > 0 ? Math.round(goalHours * 60) : null;
     return [
       { id: "first", earned: entries.length >= 1 },
@@ -347,6 +347,136 @@
       { id: "ten", earned: entries.length >= 10 },
       { id: "deep", earned: entries.some(function (entry) { return entry.minutes >= 25; }) }
     ];
+  }
+
+  var QUEST_REWARDS = { study30: 20, twoSubjects: 15, reviseWeak: 25 };
+
+  // Three quests for one calendar day. They reset because the date changes.
+  function questStatus(entries, today) {
+    var iso = toISODate(today);
+    var todayRows = entries.filter(function (entry) {
+      return entry.date === iso;
+    });
+    var minutes = sumMinutes(todayRows);
+    var seen = {};
+    todayRows.forEach(function (entry) {
+      seen[entry.subject.trim().toLowerCase()] = true;
+    });
+    var subjectCount = Object.keys(seen).length;
+    var weak = weakestSubject(entries);
+    var weakKey = weak ? weak.subject.trim().toLowerCase() : "";
+    var revised = !!(weakKey && todayRows.some(function (entry) {
+      return entry.subject.trim().toLowerCase() === weakKey;
+    }));
+    return [
+      { id: "study30", done: minutes >= 30, current: minutes, target: 30, reward: QUEST_REWARDS.study30, subject: "" },
+      { id: "twoSubjects", done: subjectCount >= 2, current: subjectCount, target: 2, reward: QUEST_REWARDS.twoSubjects, subject: "" },
+      { id: "reviseWeak", done: revised, current: revised ? 1 : 0, target: 1, reward: QUEST_REWARDS.reviseWeak, subject: weak ? weak.subject : "" }
+    ];
+  }
+
+  function bonusXP(entries, claims) {
+    if (!claims || !claims.days) return 0;
+    var total = 0;
+    Object.keys(claims.days).forEach(function (iso) {
+      var claimed = claims.days[iso] || [];
+      var status = questStatus(entries, parseISO(iso));
+      status.forEach(function (quest) {
+        if (quest.done && claimed.indexOf(quest.id) !== -1) total += quest.reward;
+      });
+    });
+    return total;
+  }
+
+  // A freeze bridges one missed day. A quiet today still does not spend one.
+  // Every full 7 study days earns one freeze. A broken streak can earn again later.
+  function streakWithFreeze(entries, today, state) {
+    var bank = state && typeof state.bank === "number" && state.bank > 0 ? Math.floor(state.bank) : 0;
+    var prevAwarded = state && typeof state.awarded === "number" && state.awarded > 0 ? Math.floor(state.awarded) : 0;
+    var bridged = state && Array.isArray(state.bridged) ? state.bridged.slice() : [];
+    var cursor = toISODate(today);
+    var streak = 0;
+    var guard = 0;
+
+    function studied(iso) {
+      return minutesOnDate(entries, iso) >= STREAK_MINUTES;
+    }
+
+    if (!studied(cursor) && bridged.indexOf(cursor) === -1) {
+      cursor = addDays(cursor, -1);
+    }
+
+    while (guard < 400) {
+      guard += 1;
+      if (studied(cursor)) {
+        streak += 1;
+        cursor = addDays(cursor, -1);
+        continue;
+      }
+      if (bridged.indexOf(cursor) !== -1) {
+        cursor = addDays(cursor, -1);
+        continue;
+      }
+      var prev = addDays(cursor, -1);
+      if (bank > 0 && (studied(prev) || bridged.indexOf(prev) !== -1)) {
+        bank -= 1;
+        bridged.push(cursor);
+        cursor = prev;
+        continue;
+      }
+      break;
+    }
+
+    var milestones = Math.floor(streak / 7);
+    var awarded = 0;
+    if (streak > 0) {
+      if (milestones > prevAwarded) bank += milestones - prevAwarded;
+      awarded = milestones;
+    }
+
+    return { streak: streak, bank: bank, awarded: awarded, bridged: bridged };
+  }
+
+  function weeklyRecap(entries, today, claims) {
+    var window = weekWindow(today);
+    var rows = entriesInWeek(entries, today);
+    var minutes = sumMinutes(rows);
+    var best = null;
+    dayMarks(entries, today).forEach(function (mark) {
+      if (!best || mark.minutes > best.minutes) best = mark;
+    });
+    if (!best || best.minutes <= 0) best = null;
+    var tops = subjectHours(rows);
+    var xp = minutes;
+    if (claims && claims.days) {
+      Object.keys(claims.days).forEach(function (iso) {
+        if (iso < window.start || iso > window.end) return;
+        var claimed = claims.days[iso] || [];
+        questStatus(entries, parseISO(iso)).forEach(function (quest) {
+          if (quest.done && claimed.indexOf(quest.id) !== -1) xp += quest.reward;
+        });
+      });
+    }
+    return {
+      minutes: minutes,
+      bestDay: best ? { iso: best.iso, minutes: best.minutes } : null,
+      topSubject: tops.length ? { subject: tops[0].subject, minutes: tops[0].minutes } : null,
+      xp: xp
+    };
+  }
+
+  // Right: wait 1 day, then 3, then 7. Wrong: tomorrow, and the steps start over.
+  function scheduleReview(correct, box, todayIso) {
+    var step = Number.isInteger(box) && box > 0 ? box : 0;
+    if (!correct) return { box: 0, due: addDays(todayIso, 1) };
+    var gaps = [1, 3, 7];
+    var index = step > 2 ? 2 : step;
+    return { box: step + 1, due: addDays(todayIso, gaps[index]) };
+  }
+
+  function isCardDue(card, todayIso) {
+    if (!card || typeof card.due !== "string" || !card.due) return true;
+    return card.due <= todayIso;
   }
 
   function sampleEntries(today) {
@@ -399,6 +529,13 @@
     studyStreak: studyStreak,
     dayMarks: dayMarks,
     totalXP: totalXP,
+    QUEST_REWARDS: QUEST_REWARDS,
+    questStatus: questStatus,
+    bonusXP: bonusXP,
+    streakWithFreeze: streakWithFreeze,
+    weeklyRecap: weeklyRecap,
+    scheduleReview: scheduleReview,
+    isCardDue: isCardDue,
     levelFromXP: levelFromXP,
     xpIntoLevel: xpIntoLevel,
     dailyTargetMinutes: dailyTargetMinutes,

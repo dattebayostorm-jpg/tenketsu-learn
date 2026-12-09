@@ -15,8 +15,55 @@
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+  <div class="app">
+  <nav class="nav" aria-label="Sections">
+    <button type="button" class="active" data-view="home" aria-current="page" data-i18n="navHome">Home</button>
+    <button type="button" data-view="log" data-i18n="navLog">Log</button>
+    <button type="button" data-view="history" data-i18n="navHistory">History</button>
+    <button type="button" data-view="review" data-i18n="navReview">Review</button>
+    <button type="button" data-view="quests" data-i18n="navQuests">Quests</button>
+    <button type="button" data-view="achieve" data-i18n="navAchieve">Achievements</button>
+    <button type="button" data-view="focus" data-i18n="navFocus">Focus</button>
+  </nav>
   <div class="wrap">
     <header class="top">
+      <div class="hud" aria-label="Study progress">
+        <p class="hud-item" id="hud-streak">
+          <svg class="flame" viewBox="0 0 24 24" aria-hidden="true"><path fill="#c4562a" d="M12 1.8c.4 3.2-1.2 4.8-2.4 6.4 2.2-.6 4.6.6 5.2 3.2.3-1.8 1.6-2.6 2.6-3.2-.2 2.4.8 4 1.4 5.2A6.2 6.2 0 0 1 12 22a6.2 6.2 0 0 1-6.2-6.6c0-2.4 1.2-4.2 2.6-5.8C7.2 8.2 8.4 6.2 12 1.8z"/></svg>
+          <span id="hud-streak-num">0</span>
+        </p>
+        <p class="hud-item" id="hud-xp">0 XP</p>
+        <p class="hud-item" id="hud-level">Level 1</p>
+        <div class="hud-ring" id="hud-ring-wrap">
+          <svg viewBox="0 0 36 36" aria-hidden="true">
+            <circle cx="18" cy="18" r="14" fill="none" stroke="#e7dccb" stroke-width="3"></circle>
+            <circle id="hud-ring" cx="18" cy="18" r="14" fill="none" stroke="#b84e2a" stroke-width="3" stroke-linecap="round" stroke-dasharray="87.96" stroke-dashoffset="87.96"></circle>
+          </svg>
+        </div>
+        <button type="button" class="icon-btn" id="mute" aria-pressed="false" aria-label="Mute sounds">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path fill="currentColor" d="M4 9h3.5L13 4.5v15L7.5 15H4z"/>
+            <path class="sound-wave" d="M16 9.2a4 4 0 0 1 0 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <path class="sound-off" d="M16 10l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div class="mascot" id="mascot" data-mood="calm" role="img" aria-label="Study pal is here">
+          <svg viewBox="0 0 80 88" aria-hidden="true">
+            <ellipse cx="40" cy="82" rx="16" ry="3.5" fill="#e7dccb"/>
+            <path class="arm arm-l" d="M18 54c-8 2-10 12-4 14" fill="none" stroke="#163833" stroke-width="4" stroke-linecap="round"/>
+            <path class="arm arm-r" d="M62 54c8 2 10 12 4 14" fill="none" stroke="#163833" stroke-width="4" stroke-linecap="round"/>
+            <ellipse cx="40" cy="48" rx="24" ry="22" fill="#1f4f4a"/>
+            <ellipse cx="40" cy="54" rx="14" ry="12" fill="#f4efe6"/>
+            <path d="M40 28c0-10 10-12 8-4" fill="none" stroke="#c4562a" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="46" cy="22" r="3.2" fill="#c4562a"/>
+            <ellipse class="eye" cx="32" cy="46" rx="2.6" ry="3.2" fill="#241c16"/>
+            <ellipse class="eye" cx="48" cy="46" rx="2.6" ry="3.2" fill="#241c16"/>
+            <circle cx="26" cy="54" r="2.6" fill="#e7b5a4"/>
+            <circle cx="54" cy="54" r="2.6" fill="#e7b5a4"/>
+            <path class="mouth" d="M34 58c2.2 3 9.8 3 12 0" fill="none" stroke="#241c16" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+      </div>
       <div class="brand">
         <span class="mark" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="44" height="44">
@@ -42,14 +89,7 @@
     </header>
     <p id="offline" class="offline" data-i18n="offline" hidden>You are offline. Sessions you add still save on this phone.</p>
 
-    <nav class="tabbar" aria-label="Sections">
-      <button type="button" class="active" data-view="home" data-i18n="navHome">Home</button>
-      <button type="button" data-view="log" data-i18n="navLog">Log</button>
-      <button type="button" data-view="history" data-i18n="navHistory">History</button>
-      <button type="button" data-view="focus" data-i18n="navFocus">Focus</button>
-    </nav>
-
-    <main id="main">
+    <main id="main" tabindex="-1">
       <section id="view-home" class="view active">
         <div id="alerts" class="alerts" aria-live="polite"></div>
         <article class="card">
@@ -91,6 +131,7 @@
             <p class="kicker" data-i18n="streakKicker">Streak</p>
             <h2 id="streak-count">0 day streak</h2>
             <p class="hint" id="streak-hint">A day counts when you study at least 15 minutes.</p>
+            <p class="hint" id="freeze-home"></p>
             <div class="dots" id="streak-dots" aria-hidden="true"></div>
           </article>
           <article class="card">
@@ -98,6 +139,7 @@
             <h2 id="level-label">Level 1</h2>
             <p class="meta" id="xp-label">0 / 100 XP toward the next level.</p>
             <p class="hint" data-i18n="xpRule">1 minute studied = 1 XP. Every 100 XP is a new level.</p>
+            <p class="hint" data-i18n="xpBonusRule">Finished daily quests add a little bonus XP on top.</p>
             <div class="bar" aria-hidden="true"><div id="xp-fill" class="bar-fill"></div></div>
           </article>
           <article class="card">
@@ -116,8 +158,9 @@
           </article>
         </div>
         <article class="card">
-          <h2 data-i18n="badgesTitle">Badges</h2>
-          <div class="badge-grid" id="badge-grid"></div>
+          <h2 data-i18n="reviewTitle">Review</h2>
+          <p class="lede" id="home-review-meta">No cards are due today.</p>
+          <button type="button" class="btn btn-primary" id="home-review-now" data-i18n="reviewNow">Review now</button>
         </article>
         <article class="card">
           <h2 data-i18n="coachTitle">Study coach</h2>
@@ -220,6 +263,54 @@
         <div id="history-list"></div>
       </section>
 
+      <section id="view-review" class="view">
+        <article class="card">
+          <h2 data-i18n="reviewTitle">Review</h2>
+          <p class="lede" data-i18n="reviewIntro">Cards you write for yourself. A right answer waits 1 day, then 3, then 7. A miss comes back tomorrow.</p>
+          <p class="meta" id="review-count"></p>
+          <div id="review-stage">
+            <p id="review-empty" class="lede">No cards are due today.</p>
+            <article id="review-card" class="review-card" hidden>
+              <p class="kicker" data-i18n="reviewQuestion">Question</p>
+              <p class="review-prompt" id="review-question"></p>
+              <p class="kicker" id="review-answer-label" data-i18n="reviewAnswer" hidden>Answer</p>
+              <p class="review-prompt" id="review-answer" hidden></p>
+              <div class="form-actions">
+                <button type="button" class="btn btn-primary" id="review-show" data-i18n="reviewShow">Show answer</button>
+                <button type="button" class="btn btn-primary" id="review-right" data-i18n="reviewKnew" hidden>I knew it</button>
+                <button type="button" class="btn btn-ghost" id="review-wrong" data-i18n="reviewMiss" hidden>Not yet</button>
+              </div>
+            </article>
+          </div>
+        </article>
+        <article class="card">
+          <h2 data-i18n="reviewAll">Your cards</h2>
+          <div id="review-all"></div>
+        </article>
+      </section>
+
+      <section id="view-quests" class="view">
+        <article class="card">
+          <h2 data-i18n="questTitle">Daily quests</h2>
+          <p class="lede" data-i18n="questIntro">Three quests for today. They start fresh tomorrow. Each one adds bonus XP when you finish it.</p>
+          <ul class="quest-list" id="quest-list" aria-live="polite"></ul>
+          <p class="meta" id="freeze-line"></p>
+          <p class="hint" data-i18n="freezeRule">A 7-day streak earns 1 freeze. One freeze saves the streak if you miss a day.</p>
+        </article>
+      </section>
+
+      <section id="view-achieve" class="view">
+        <article class="card">
+          <h2 data-i18n="recapTitle">Weekly recap</h2>
+          <div id="recap"></div>
+        </article>
+        <article class="card">
+          <h2 data-i18n="badgesTitle">Badges</h2>
+          <p class="lede" data-i18n="achieveIntro">Badges stay locked until you earn them. The recap uses today and the six days before it.</p>
+          <div class="badge-grid" id="badge-grid"></div>
+        </article>
+      </section>
+
       <section id="view-focus" class="view card">
         <h2 data-i18n="timerTitle">Focus timer</h2>
         <p class="lede" data-i18n="timerIntro">A 25-minute block. When it finishes, Tenketsu Learn logs the session for you. If you end early, it logs the minutes you actually used.</p>
@@ -253,13 +344,50 @@
     </main>
     <p class="foot" data-i18n="foot">Sessions stay in this browser only. There is no account and no server.</p>
   </div>
+  </div>
   <div id="level-up" class="level-up" hidden>
     <div class="level-card" role="status">
+      <div class="mascot mascot-lg" id="mascot-level" data-mood="cheer" role="img" aria-label="Study pal is cheering a new level.">
+        <svg viewBox="0 0 80 88" aria-hidden="true">
+          <ellipse cx="40" cy="82" rx="16" ry="3.5" fill="#e7dccb"/>
+          <path class="arm arm-l" d="M18 54c-8 2-10 12-4 14" fill="none" stroke="#163833" stroke-width="4" stroke-linecap="round"/>
+          <path class="arm arm-r" d="M62 54c8 2 10 12 4 14" fill="none" stroke="#163833" stroke-width="4" stroke-linecap="round"/>
+          <ellipse cx="40" cy="48" rx="24" ry="22" fill="#1f4f4a"/>
+          <ellipse cx="40" cy="54" rx="14" ry="12" fill="#f4efe6"/>
+          <path d="M40 28c0-10 10-12 8-4" fill="none" stroke="#c4562a" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="46" cy="22" r="3.2" fill="#c4562a"/>
+          <ellipse class="eye" cx="32" cy="46" rx="2.6" ry="3.2" fill="#241c16"/>
+          <ellipse class="eye" cx="48" cy="46" rx="2.6" ry="3.2" fill="#241c16"/>
+          <circle cx="26" cy="54" r="2.6" fill="#e7b5a4"/>
+          <circle cx="54" cy="54" r="2.6" fill="#e7b5a4"/>
+          <path class="mouth" d="M34 58c2.2 3 9.8 3 12 0" fill="none" stroke="#241c16" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </div>
       <p class="kicker" data-i18n="levelUpKicker">Level up</p>
       <strong id="level-up-num">Level 2</strong>
       <p data-i18n="levelUpBody">Every 100 minutes you log is a new level.</p>
       <button type="button" class="btn btn-primary" id="level-up-close" data-i18n="levelUpClose">Nice</button>
     </div>
+  </div>
+  <div id="quiz-offer" class="level-up" hidden>
+    <form class="level-card quiz-card" id="quiz-form">
+      <p class="kicker" data-i18n="quizKicker">Quick review</p>
+      <h2 data-i18n="quizTitle">Write 3 checks for yourself</h2>
+      <p class="lede" data-i18n="quizIntro">Optional. A question and an answer, saved only on this device. Skip if you want.</p>
+      <div class="quiz-grid">
+        <label class="field"><span data-i18n="quizQ1">Question 1</span><input id="quiz-q-1" type="text" maxlength="140" autocomplete="off"></label>
+        <label class="field"><span data-i18n="quizA1">Answer 1</span><input id="quiz-a-1" type="text" maxlength="140" autocomplete="off"></label>
+        <label class="field"><span data-i18n="quizQ2">Question 2</span><input id="quiz-q-2" type="text" maxlength="140" autocomplete="off"></label>
+        <label class="field"><span data-i18n="quizA2">Answer 2</span><input id="quiz-a-2" type="text" maxlength="140" autocomplete="off"></label>
+        <label class="field"><span data-i18n="quizQ3">Question 3</span><input id="quiz-q-3" type="text" maxlength="140" autocomplete="off"></label>
+        <label class="field"><span data-i18n="quizA3">Answer 3</span><input id="quiz-a-3" type="text" maxlength="140" autocomplete="off"></label>
+      </div>
+      <p id="quiz-error" class="error" role="alert"></p>
+      <div class="form-actions">
+        <button class="btn btn-primary" type="submit" data-i18n="quizSave">Save cards</button>
+        <button class="btn btn-ghost" type="button" id="quiz-skip" data-i18n="quizSkip">Skip</button>
+      </div>
+    </form>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
   <script src="js/i18n.js"></script>
