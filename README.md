@@ -1,148 +1,109 @@
 # Tenketsu Learn
 
-Tenketsu Learn is a study log with a small motivation loop. You write down each session: the date, the subject, the topic, how many minutes, and how sure you felt (1 to 5). It then shows where those hours went this week, which subject has the lowest confidence, and what to revise next. Daily quests, a streak, and cards you write for yourself give you a reason to come back tomorrow.
+**Open it, and in three seconds it tells you what to study next. Press Start, and it tracks the rest.**
 
-It is not a copy of any other study app. The mark is a knot on a pin, the colours are sea-green and rust on paper, and the mascot is a round study pal with a thread knot. There is no owl.
+Tenketsu Learn is a study planner for school and college students. It knows your class, your subjects, your syllabus, your timetable and your exams. Each day it gives you a short plan (which subject, which chapter, how long, and why). It times the session, asks you questions when you finish, and turns your weak spots into revision cards for tomorrow.
 
-There is no account and no server. Sessions, cards, and quests stay in this browser only. Use made-up practice data. Do not type anyone's real private details.
+Live app: **https://dattebayostorm-jpg.github.io/tenketsu-learn/**
+
+There is no account and no server. Everything stays in your browser. It works offline after the first visit, in English, Hindi and Telugu. Use made-up practice data.
 
 Built for the Ignite AI Buildathon 2026 screening round (StudySprint).
 
-## The six required features
+![Today on a laptop: the next session, today's plan, the comfort-zone challenge and the alerts](screenshots/home-desktop.png)
 
-**Add a session.** The form asks for a date, subject, topic, minutes, and confidence from 1 to 5. Blank fields, words, zero, and negative minutes are stopped. A minus or a word in the minutes box says "Please enter a valid number." Future dates are stopped too. The date starts as today so the common case is quick.
+## For judges: where each required feature is
 
-**History.** Sessions are listed newest first. They are saved with `localStorage`, so they are still there after a refresh.
+Press **Me → Load sample week** (or "Just trying it out? Load a sample week" on the first screen) to fill the app with a made-up week.
 
-**Edit and delete.** Any session can be fixed or removed. The list, the week total, the chart, the alerts, the streak, and the level all redraw from the same saved list, so they update straight away. Delete asks for a second tap so a slip does not wipe a row.
+| # | Required feature | Where to find it |
+|---|---|---|
+| 1 | **Add a session with validation** | **Log** tab. Every field is checked: a blank date, a future date, a blank subject or topic, minutes that are blank, zero, negative, a word or over 1440, and a missing confidence each show their own message under the field. You can also type *"45 min maths triangles, felt 4/5"* and press **Fill**. |
+| 2 | **History that survives a refresh** | **History** tab. Sessions are grouped by date, newest first, and saved in `localStorage`. |
+| 3 | **Edit and delete** | **History** tab, pencil and bin on each row. Delete shows an **Undo** button. Every total, chart and alert redraws at once. |
+| 4 | **Filter by subject, date range and search** | **History** tab, the bar at the top. The summary line shows how many sessions and minutes match. |
+| 5 | **Weekly goal and dashboard** | **Today** tab: "This week" card (hours vs the goal, progress bar, last 7 days), **Hours by subject** chart (Chart.js), **Weakest subject** (lowest average confidence). |
+| 6 | **Two dynamic alerts** | **Today** tab, under the plan. Date-based: *"No Science for 5 days — time to revise!"* Goal-based: *"You're 4.9 hours short of this week's target."* Each one disappears when it stops being true. |
 
-**Filter.** The history can be narrowed by subject, by a from/to date range, and by a search box that looks through the subject and the topic. Filters only change the list. Totals always use every saved session.
+| | |
+|---|---|
+| ![Form errors](screenshots/form-error.png) | ![History search](screenshots/history.png) |
 
-**Weekly goal and dashboard.** You set a goal in hours. "This week" means today and the six days before it. The dashboard shows:
+## What makes it more than a log
 
-- hours studied in that window (also written as exact minutes, so nothing is rounded away)
-- a bar chart of hours per subject for that same window (Chart.js)
-- the weakest subject, meaning the lowest average confidence across every saved session
-- a progress bar toward the weekly goal
+**First-run setup.** On first open it asks your language, name (optional), class (Class 1 to PhD), stream, section, subjects, weekly goal, next exam and usual study time. Everything else is set up from those answers.
 
-**Two smart alerts.** They change with the data and disappear when they are no longer true.
+**Your year.** The **Year** tab holds your exams (with countdowns), your school timetable (what's taught each weekday) and your syllabus. Every subject has its chapters with a progress bar. Suggested NCERT-style chapter lists for Class 1 to PhD load in one tap, and you edit them to match your school.
 
-- Date alert: if a subject you have logged has not been studied for 3 days or more, Tenketsu Learn names the one that has waited longest. Example: "No Science for 5 days — time to revise!" Logging that subject today removes the alert.
-- Goal alert: if this week's hours are under the goal, it says how far short you are. Example: "You're 6 hours 30 minutes short of this week's target." Meeting the goal removes the alert.
+**Today's plan.** Two or three blocks a day: subject, chapter, minutes and the reason. The plan is built from upcoming exams, what was taught in class today, low-confidence and neglected subjects, and chapters still left. The hardest subject always goes first. A block ticks itself off when you log enough time on it.
 
-## The study loop
+**Out of your comfort zone.** One challenge a day, from your own log. For example: *"52% of your time this week went to subjects you're already good at. Today, start with History — 25 minutes, no switching."* Days you complete it are counted.
 
-A strip at the top stays on every screen: streak flame and count, total XP, level, and a small ring for today's share of the weekly goal. A mute button sits beside it. Sounds are short WebAudio beeps, with no sound files.
+**Focus mode, then questions.** Press Start and the timer goes full screen and keeps the screen awake. Time spent in other apps does not count. When the timer ends, the app asks:
+1. How confident do you feel? (1–5)
+2. Did you finish this chapter? (updates the syllabus)
+3. A quick test made from your own cards for that subject. Answer from memory, then mark yourself.
+4. What do you remember? Your answer becomes a revision card for tomorrow.
 
-- **Daily quests.** Three quests reset each day: study 30 minutes (+20 XP), log 2 different subjects (+15 XP), and revise your weakest subject (+25 XP). A finished quest gets a check animation. Bonus XP is kept only while the quest is still true, so deleting the session removes the bonus.
-- **Streak freeze.** A day counts at 15 minutes or more. Every 7-day streak earns one freeze. One freeze saves the streak if a single day is missed. A quiet morning still does not wipe out a streak that was alive yesterday, and it does not spend a freeze.
-- **Achievements.** Badges are marked locked or unlocked. A weekly recap lists minutes, the best day, the top subject, and XP for today plus the six days before it.
-- **Review.** After you log a session, you can write up to three question-and-answer cards for yourself. Skip is always there. Review now shows cards that are due. A right answer waits 1 day, then 3, then 7. A miss comes back tomorrow.
-- **Study pal.** A small character drawn in SVG. Sleepy when today has no study, happy when a quest is done, cheering on the level-up card.
+**Blocking distractions.** A website cannot switch off other apps on a phone, so we don't pretend it can. The focus screen has a **Block distracting apps** guide. It shows how to set up the phone's own blocker (Android Focus mode and App pinning, iPhone Focus and Guided Access, laptop Focus), and the app stops the clock if you leave.
 
-The same seven sections exist on a phone and a laptop: Home, Log, History, Review, Quests, Achievements, and Focus. On a phone they sit in a bottom bar. On a laptop they sit in a left sidebar.
+**Revision cards.** Spaced repetition: 1 day, then 3, then 7, and a miss comes back tomorrow. You can paste your notes or take a photo of them (read in the browser with Tesseract.js). The key words become fill-in-the-blank cards. Junk like "asdfgh" is refused.
 
-## Other extras
+**Study tips from our own model.** The **Coach** tab runs **Tenketsu-Learn-125M** inside the browser. We trained the base model from scratch, then fine-tuned it on 5,000 study tips. It is about 145 MB and runs on WebAssembly, so it needs no GPU and no server, and it works on phones. The prompt is built from your own numbers. It only answers real subjects or chapters, and anything else gets a plain reply. On held-out tests it passed 199 of 300 prompts. It is small and it can be wrong. Model card: https://huggingface.co/udithuzumaki/Tenketsu-Learn-125M
 
-- **XP and levels.** 1 minute studied = 1 XP, plus quest bonuses. Every 100 XP is a new level, with a short level-up card.
-- **Focus timer.** A 25-minute block. When it finishes, the session is logged through the same save path as the form. Ending early logs the minutes you actually used.
-- **Installable and offline.** A manifest and a service worker. After the first successful visit, the page can open with no network. New sessions still save on the device.
-- **English, Hindi, and Telugu.** The buttons are EN, हि, and తె. Subject names you typed are left as you typed them.
-- **Study coach.** Three tips are built on this device from your own numbers. They are general study ideas, not medical advice. An optional button can download a small on-device model (Transformers.js, no API key and no server). Tenketsu Learn is complete if you never press it, which matters on a slow phone.
+**Also:** a streak with freezes, XP and levels, daily quests, badges, insights from your data, sharing your week with a friend or parent, a daily reminder as a calendar event, a home-screen shortcut "Study now", and installing it as an app.
 
-## Try the made-up week
+| | | |
+|---|---|---|
+| ![Setup](screenshots/setup.png) | ![Today's plan on a phone](screenshots/plan-phone.png) | ![Today on a phone](screenshots/home-phone.png) |
 
-Press **Load a sample week**. The sessions are invented. If you have not set a goal yet, the page sets one at 10 hours so the dashboard has something to compare.
+![The Year tab: exams, timetable and syllabus](screenshots/year.png)
 
-On whatever day you open it, that sample week means:
-
-- 3 hours 30 minutes in the current 7-day window (210 minutes)
-- 6 hours 30 minutes short of a 10-hour goal
-- Science last studied 5 days ago, so the date alert names Science
-- History has the lowest average confidence (2 out of 5)
-- Today's sample session is 30 minutes, so the "Study 30 min" quest is already done and adds 20 bonus XP. The all-time total becomes 305 XP (285 minutes + 20), which is level 4. The weekly recap XP is 230 (210 minutes this week + 20).
-
-**Clear everything** wipes the sessions, the goal, the timer, the cards, and the quest record from this browser. It asks for a second tap. Language and the mute choice stay.
-
-## Screenshots
-
-Made-up sample data only.
-
-This week on a laptop. The sidebar has every section. The chart matches the total: Maths 1 hour 35 minutes, English 50 minutes, Science 40 minutes, History 25 minutes.
-
-![Tenketsu Learn dashboard on a laptop](screenshots/home-desktop.png)
-
-The same week on a phone. The section buttons sit along the bottom, on two rows so every name fits.
-
-![Tenketsu Learn dashboard on a phone](screenshots/home-phone.png)
-
-An empty form is stopped, with a message for each missing field.
-
-![Form errors on a phone-width screen](screenshots/form-error.png)
-
-Search keeps the one session whose topic matches, and leaves the totals alone.
-
-![History search](screenshots/history.png)
-
-The 25-minute timer. It will not start until the subject, topic, and confidence are filled in.
-
-![Focus timer](screenshots/focus.png)
-
-Today's three quests. The 30-minute one is already done on the sample day.
-
-![Daily quests](screenshots/quests.png)
-
-The weekly recap and the badges, some unlocked and some still locked.
-
-![Achievements and weekly recap](screenshots/achievements.png)
-
-The same dashboard in Hindi. The subject name History stays as it was typed.
-
-![Tenketsu Learn in Hindi](screenshots/hindi.png)
+| | |
+|---|---|
+| ![Focus mode](screenshots/focus.png) | ![Coach with tips from Tenketsu-Learn-125M](screenshots/coach.png) |
+| ![Me: badges, share and reminder](screenshots/me.png) | ![The same app in Hindi](screenshots/hindi.png) |
 
 ## How the files fit together
 
 | File | What it does |
 | --- | --- |
-| `index.html` | The page: form, history, dashboard, review, quests, achievements, timer |
-| `css/styles.css` | The layout. Phone first, sidebar from 1080px |
-| `js/stats.js` | The maths only. No buttons. "This week", alerts, streak, quests, review spacing |
-| `js/storage.js` | Save and load in this browser |
-| `js/i18n.js` | English, Hindi, and Telugu phrases |
+| `index.html` | All the screens |
+| `css/app.css` | The look: paper, ink, a blue pen for actions, a red pen for what needs work |
+| `js/stats.js` | The maths only: "this week", alerts, streaks, quests, card spacing, validation |
+| `js/smart.js` | The rule-based brain: quick-log parsing, subject health, today's plan, the challenge, insights, notes → cards |
+| `js/storage.js` | Saving and loading in this browser |
+| `js/i18n.js` | English, Hindi and Telugu |
 | `js/app.js` | Connects the buttons to the maths and redraws the page |
-| `js/coach.js` | The rule-based tips, and the optional model |
-| `sw.js` | Stores the page so it can open offline later |
-| `manifest.webmanifest` | Lets the browser offer "Install" |
-| `tests/stats.test.js` | Checks the maths with a made-up week |
-
-A short comment at the top of each JavaScript file says the same thing in plain words.
-
-One function, `renderAll` in `app.js`, redraws the list and the dashboard together. Add, edit, delete, the goal, and the timer all finish by calling it, which is why the totals move at once.
+| `js/year.js` | Exams, timetable, syllabus, today's plan, and the questions after a session |
+| `js/onboard.js` | First-run setup |
+| `js/ai.js` | Study tips from Tenketsu-Learn-125M, in the browser |
+| `js/syllabus-data.js` | Suggested chapter names, Class 1 to PhD |
+| `sw.js`, `manifest.webmanifest` | Offline use and installing it as an app |
+| `tests/` | Checks for the maths and the planner |
 
 ## Run it on this computer
-
-Use a small local server. Opening the HTML file directly can block the chart and the install step.
 
 ```bash
 python -m http.server 8765
 ```
 
-Then open [http://127.0.0.1:8765/](http://127.0.0.1:8765/).
-
-Check the maths:
+Then open http://127.0.0.1:8765/. Run the checks:
 
 ```bash
 node tests/stats.test.js
+node tests/smart.test.js
 ```
-
-The first visit needs a network so Chart.js can load. After that, the service worker can open the page offline. The optional coach model is a separate download and is not required.
 
 ## Tools used
 
-- Claude (Anthropic): planning, code review and explanations
-- Cursor, with Grok, to turn the log into Tenketsu Learn and check it in the browser
-- [Chart.js 4.4.6](https://www.chartjs.org/) from the jsDelivr CDN (MIT licence)
-- [Transformers.js 3.7.6](https://huggingface.co/docs/transformers.js) and the optional on-device model `Xenova/LaMini-Flan-T5-77M`, only if the coach button is pressed
-- The browser's `localStorage`, a service worker, and WebAudio for the short beeps (no extra libraries, no sound files)
+- **Claude** (Anthropic): design, code and review
+- **Cursor**, with Grok: the first version of the app
+- **Tenketsu-Learn-125M**: our own model, fine-tuned from our from-scratch Tenketsu-Base-125M. The 5,000 training tips were written by open models (gpt-oss-120b, gpt-oss-20b, gpt-oss-safeguard-20b, Qwen3) through Groq, as described on the model card
+- [Transformers.js 3.7.6](https://huggingface.co/docs/transformers.js), to run the model in the browser
+- [Chart.js 4.4.6](https://www.chartjs.org/) for the chart
+- [Tesseract.js 5.1.1](https://tesseract.projectnaptha.com/) to read photos of notes, only when that button is used
+- Google Fonts: Source Serif 4, IBM Plex Sans and IBM Plex Mono
+- The browser's `localStorage`, a service worker, WebAudio and the Web Share API
 
 No API keys. No passwords. No personal details.
