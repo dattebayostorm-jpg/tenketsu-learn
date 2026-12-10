@@ -10,7 +10,7 @@
   var S = window.TenketsuStats, store = window.TenketsuStore, i18n = window.TenketsuI18n, smart = window.TenketsuSmart;
   var t = i18n.t;
   var $ = function (id) { return document.getElementById(id); };
-  var COLORS = ["#c8f25a", "#6cc4ff", "#a78bfa", "#ff7a59", "#ffd166", "#5eead4", "#f472b6", "#94a3b8"];
+  var COLORS = ["#1f3fb8", "#b8361e", "#2c6e46", "#9a6b00", "#6b3fa0", "#0f6e75", "#8a4b2a", "#55524a"];
 
   /* ---------------- saved state ---------------- */
   function read(key, fallback) { return store.readJSON(key, fallback); }
@@ -93,9 +93,9 @@
     var c = $("fx"), ctx = c.getContext("2d");
     c.width = innerWidth; c.height = innerHeight;
     var bits = [];
-    for (var i = 0; i < 140; i += 1) {
+    for (var i = 0; i < 60; i += 1) {
       bits.push({ x: innerWidth / 2, y: innerHeight * 0.35, vx: (Math.random() - 0.5) * 16, vy: Math.random() * -14 - 4,
-        s: 4 + Math.random() * 6, r: Math.random() * 6, c: COLORS[i % 5], life: 0 });
+        s: 4 + Math.random() * 6, r: Math.random() * 6, c: COLORS[i % 4], life: 0 });
     }
     (function frame() {
       ctx.clearRect(0, 0, c.width, c.height);
@@ -261,17 +261,17 @@
     var data = {
       labels: rows.map(function (r) { return r.subject; }),
       datasets: [{ data: rows.map(function (r) { return Number(hours(r.minutes)); }),
-        backgroundColor: rows.map(function (r) { return subjectColor(r.subject); }), borderRadius: 6, borderSkipped: false, barThickness: 18 }]
+        backgroundColor: rows.map(function (r) { return subjectColor(r.subject); }), borderRadius: 2, borderSkipped: false, barThickness: 14 }]
     };
     if (chart) { chart.data = data; chart.update(); return; }
-    Chart.defaults.color = "#8f99bd";
-    Chart.defaults.font.family = "Inter, system-ui, sans-serif";
+    Chart.defaults.color = "#6e685c";
+    Chart.defaults.font.family = "'IBM Plex Sans', system-ui, sans-serif";
     chart = new Chart($("subject-chart"), {
       type: "bar", data: data,
       options: {
         indexAxis: "y", responsive: true, maintainAspectRatio: false, layout: { padding: { left: 4, right: 8 } },
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: function (c) { return " " + c.raw + " h"; } } } },
-        scales: { x: { grid: { color: "#1f2745" }, ticks: { callback: function (v) { return v + "h"; } } }, y: { grid: { display: false }, ticks: { padding: 6, font: { size: 12 } } } }
+        scales: { x: { grid: { color: "#e2dccf" }, ticks: { callback: function (v) { return v + "h"; } } }, y: { grid: { display: false }, ticks: { padding: 6, font: { size: 12 } } } }
       }
     });
   }
@@ -816,7 +816,7 @@
   });
 
   /* ---------------- ME ---------------- */
-  var BADGE_ICONS = { first: "🌱", streak3: "🔥", streak7: "⚡", fivehours: "⏳", confident: "💎", goal: "🎯", ten: "🏅", deep: "🧠" };
+  var BADGE_ICONS = { first: "1", streak3: "3d", streak7: "7d", fivehours: "5h", confident: "5/5", goal: "✓", ten: "10", deep: "25′" };
 
   function renderMe(streak) {
     $("me-profile").textContent = [profile.name, profile.level, profile.stream, profile.section ? t("suSectionShort") + " " + profile.section : ""]

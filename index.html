@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Tenketsu Learn — your study week, made smart</title>
   <meta name="description" content="Log study sessions, see your week, find your weak subject, and get a plan. Works offline. No login.">
-  <meta name="theme-color" content="#0b0e1a">
+  <meta name="theme-color" content="#f5f2eb">
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -25,7 +25,7 @@
     <button class="tab active" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="navHome">Today</span></button>
     <button class="tab" data-view="log"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="navLog">Log</span></button>
     <button class="tab" data-view="history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n="navHistory">History</span></button>
-    <button class="tab" data-view="coach"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/></svg><span data-i18n="navCoach">Coach</span><i class="ai-dot">AI</i></button>
+    <button class="tab" data-view="coach"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/></svg><span data-i18n="navCoach">Coach</span></button>
     <button class="tab" data-view="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span data-i18n="navMe">Me</span></button>
     <div class="rail-foot">
       <label class="lang"><span class="sr" data-i18n="language">Language</span>
@@ -250,7 +250,6 @@
 
       <div class="card chat">
         <div class="card-head"><h3 data-i18n="chatTitle">Ask the coach</h3><span class="tag" id="ai-mode">offline</span></div>
-        <p class="model-line"><span class="model-dot"></span><span data-i18n="tkModel">Tenketsu-Learn-125M · our own model</span></p>
         <div id="ai-wake-box">
           <p class="small muted" data-i18n="wakeHint">Runs Tenketsu-Learn-125M, our own study-coach model.</p>
           <button class="btn primary" id="ai-wake" type="button" data-i18n="wake">Wake up the coach</button>
@@ -265,19 +264,12 @@
           <div class="chipset">
             <button type="button" class="chip hot" data-ai="tip" data-i18n="aiTip">Tip for my weakest</button>
             <button type="button" class="chip" data-ai="plan" data-i18n="aiPlan">Plan my week</button>
-            <button type="button" class="chip" data-ai="quiz" data-i18n="aiQuiz">Quiz me</button>
-            <button type="button" class="chip" data-ai="explain" data-i18n="aiExplain">Explain simply</button>
           </div>
           <ol class="log" id="ai-log" aria-live="polite"></ol>
           <form id="ai-form" class="inline">
             <input id="ai-input" autocomplete="off" maxlength="120" data-i18n-ph="aiPh" placeholder="Type a subject or chapter">
             <button class="btn primary" id="ai-send" type="submit" data-i18n="send">Send</button>
           </form>
-          <div class="big-box" id="big-box">
-            <p class="tiny muted" data-i18n="bigHint">Quizzes and explanations need a bigger general model.</p>
-            <button class="btn small" id="big-wake" type="button" data-i18n="bigWake">Add the big brain</button>
-            <p class="tiny" id="big-status" role="status"></p>
-          </div>
           <p class="tiny muted" data-i18n="aiNote">Small AI — it can make mistakes. Check facts with your textbook.</p>
         </div>
       </div>
@@ -365,8 +357,7 @@
       <div class="su-top"><div class="su-dots" id="su-dots"></div><button class="link small" id="su-skip" type="button" data-i18n="suSkip">Skip</button></div>
 
       <div class="su-step">
-        <div class="su-logo">◎</div>
-        <h2 id="su-h0" data-i18n="suWelcome">Welcome to Tenketsu Learn</h2>
+                <h2 id="su-h0" data-i18n="suWelcome">Welcome to Tenketsu Learn</h2>
         <p class="muted" data-i18n="suWelcomeHint">Answer a few quick questions and the app sets itself up for you. Takes 30 seconds. Everything stays on this phone.</p>
         <p class="small muted" data-i18n="suLangQ">Pick your language</p>
         <div class="chipset center" id="su-langs">
@@ -407,8 +398,7 @@
       </div>
 
       <div class="su-step" hidden>
-        <div class="su-logo">🎉</div>
-        <h2 id="su-done-title">You're all set!</h2>
+                <h2 id="su-done-title">You're all set!</h2>
         <ul class="su-summary" id="su-summary"></ul>
         <button class="btn primary big" id="su-go" type="button">Start my first session</button>
         <button class="btn ghost" id="su-explore" type="button" data-i18n="suExplore">Look around first</button>

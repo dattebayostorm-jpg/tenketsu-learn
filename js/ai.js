@@ -1,24 +1,17 @@
-/* ai.js — the AI coach. Everything runs INSIDE the browser, so nothing the student types ever leaves the device.
-
-   Main brain: Tenketsu-Learn-125M — our own model. Tenketsu-Base-125M was trained from scratch by us, then
-   fine-tuned on 5,000 study tips (Class 1 to PhD). int8 ONNX, about 145 MB, runs on plain WebAssembly through
-   Transformers.js, so it works on any phone or laptop — no GPU needed. It writes short, specific study tips
-   from the student's own numbers, in exactly the prompt format it was trained on.
-
-   Optional big brain: Qwen2.5-0.5B-Instruct through WebLLM (needs WebGPU) for quizzes and "explain simply".
-   "Plan my week" never needs a model: it is built from the student's own numbers.
-   The app works fully without this file. */
+/* ai.js — study tips from Tenketsu-Learn-125M, our own model, running INSIDE the browser.
+   Tenketsu-Base-125M was trained from scratch by us, then fine-tuned on 5,000 study tips (Class 1 to PhD).
+   int8 ONNX, about 145 MB, plain WebAssembly through Transformers.js, so it runs on any phone or laptop.
+   It writes short, specific tips from the student's own numbers, in exactly the prompt format it was trained on.
+   "Plan my week" never needs the model. Nothing the student types leaves the device. */
 
 (function () {
   "use strict";
   var TK_ID = "udithuzumaki/Tenketsu-Learn-125M";
   var TJS = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6";
-  var BIG = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";          // ~400 MB, only if the student asks for it
   var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   var PROFILE_KEY = "tenketsu-coach-profile";
 
   var lib = null, tok = null, model = null, loading = false, busy = false;
-  var big = null, bigLoading = false;
   var $ = function (id) { return document.getElementById(id); };
   var app = function () { return window.TenketsuApp; };
   var t = function (k, v) { return window.TenketsuI18n.t(k, v); };
@@ -101,14 +94,14 @@
   function wake() {
     if (model || loading) return;
     loading = true; $("ai-wake").disabled = true;
-    status("Downloading Tenketsu-Learn-125M (about 145 MB, first time only)…", 0);
+    status(t("dlStart"), 0);
     var files = {};
     function progress(p) {
       if (p.status !== "progress" || !p.total) return;
       files[p.file] = [p.loaded, p.total];
       var got = 0, all = 0;
       Object.keys(files).forEach(function (f) { got += files[f][0]; all += files[f][1]; });
-      status("Downloading Tenketsu-Learn-125M… " + Math.round(got / 1048576) + " / " + Math.round(all / 1048576) + " MB", got / all);
+      status(t("dlProgress", { a: Math.round(got / 1048576), b: Math.round(all / 1048576) }), got / all);
     }
     import(TJS).then(function (m) {
       lib = m;
@@ -122,7 +115,7 @@
       return lib.AutoModelForCausalLM.from_pretrained(TK_ID, { dtype: "q8", device: "wasm", progress_callback: progress });
     }).then(function (m) {
       model = m; loading = false;
-      status("Tenketsu-Learn-125M is awake, running on your device.", null);
+      status("", null);
       ready();
     }).catch(function (err) {
       loading = false; $("ai-wake").disabled = false;
@@ -138,8 +131,8 @@
     fillProfile();
     var d = app().snapshot();
     say("bot", d.weakest
-      ? "Hi! I'm Tenketsu-Learn-125M. **" + d.weakest + "** needs the most love — here's my first tip:"
-      : "Hi! I'm Tenketsu-Learn-125M. Type a subject or chapter (like **Physics optics**) and I'll give you a tip.");
+      ? t("tipHello", { s: d.weakest })
+      : t("tipHelloEmpty"));
     if (d.weakest) tipFor(d.weakest, topicFor(d, d.weakest), true);
   }
 
@@ -180,7 +173,7 @@
     }).then(function (tip) {
       if (!tip || tip.length < 12 || unsafe(tip)) tip = "Spend 25 focused minutes on " + subject + (chapter ? " (" + chapter + ")" : "") + " today, then write 3 things you remember without looking.";
       bubble.classList.remove("typing");
-      bubble.innerHTML = esc(tip) + '<span class="tip-src">Tenketsu-Learn-125M · on your device</span>';
+      bubble.textContent = tip;
     }).catch(function () {
       bubble.classList.remove("typing"); bubble.textContent = "Sorry, I got stuck. Try again.";
     }).then(function () { busy = false; $("ai-send").disabled = false; });
@@ -236,95 +229,7 @@
         return "<br><b>" + esc(x.day) + "</b> — " + esc(x.main) + " " + x.mainMin + " min" + (x.topic ? " (" + esc(x.topic) + ")" : "") +
           (x.second ? " + " + esc(x.second) + " " + x.secondMin + " min" : "");
       }).join(""), true);
-    if (model) { say("bot", "And a tip for **" + plan.top + "**, the one to start with:"); tipFor(plan.top, topicFor(app().snapshot(), plan.top), true); }
-  }
-
-  /* ---------- the optional big brain (quizzes, explanations) ---------- */
-  function wakeBig() {
-    if (big || bigLoading) return;
-    if (!navigator.gpu) { $("big-status").textContent = "This browser has no WebGPU, so the big brain can't run here. Try Chrome on a laptop."; return; }
-    bigLoading = true; $("big-wake").disabled = true;
-    $("big-status").textContent = "Downloading Qwen2.5 0.5B (first time only)…";
-    import("https://esm.run/@mlc-ai/web-llm").then(function (webllm) {
-      return webllm.CreateMLCEngine(BIG, { initProgressCallback: function (r) { $("big-status").textContent = r.text.replace(/\[.*?\]\s*/, ""); } });
-    }).then(function (e) {
-      big = e; bigLoading = false; $("big-box").classList.add("done");
-      say("bot", "Big brain is on. **Quiz me** and **Explain simply** work now.");
-    }).catch(function () {
-      bigLoading = false; $("big-wake").disabled = false;
-      $("big-status").textContent = "Couldn't load the big brain here. Tips from our own model still work.";
-    });
-  }
-
-  function askBig(messages, onToken) {
-    return big.chat.completions.create({ messages: messages, stream: true, temperature: 0.4, max_tokens: 450 }).then(function (stream) {
-      var out = "", it = stream[Symbol.asyncIterator]();
-      function next() {
-        return it.next().then(function (r) {
-          if (r.done) return out;
-          out += r.value.choices[0].delta.content || "";
-          if (onToken) onToken(out);
-          return next();
-        });
-      }
-      return next();
-    });
-  }
-
-  function explain(topic) {
-    say("me", "Explain: " + topic);
-    var b = say("bot", ""); b.classList.add("typing");
-    askBig([
-      { role: "system", content: "You are Tenketsu Coach, a friendly study coach for students in India. Short, simple, accurate. Only study help; never medical, legal or financial advice. Reply in " + langName() + "." },
-      { role: "user", content: "Explain \"" + topic + "\" simply, like to a Class 8 student, with one everyday example. Under 120 words." }
-    ], function (s) { b.innerHTML = md(s); }).then(function (s) {
-      b.classList.remove("typing");
-      if (!s || unsafe(s) || unsafe(topic)) b.innerHTML = md("That's one for a trusted adult or teacher. I can help with how to study, though!");
-    }).catch(function () { b.classList.remove("typing"); b.textContent = "Sorry, I got stuck. Try again."; });
-  }
-
-  function quiz(topic) {
-    say("me", "Quiz me on " + topic);
-    var b = say("bot", "Making 5 questions…"); b.classList.add("typing");
-    var prompt = "Write 5 multiple-choice questions about \"" + topic + "\" for a school student. Reply ONLY with JSON: " +
-      '[{"q":"question","options":["A","B","C","D"],"answer":0,"why":"one-line reason"}]. answer is the index of the correct option.';
-    askBig([{ role: "system", content: "You write accurate, simple quiz questions. Output only valid JSON." }, { role: "user", content: prompt }]).then(function (text) {
-      b.classList.remove("typing");
-      var qs = null;
-      try { var m = text.match(/\[[\s\S]*\]/); qs = m ? JSON.parse(m[0]) : null; } catch (e) { qs = null; }
-      qs = (qs || []).filter(function (x) {
-        return x && x.q && Array.isArray(x.options) && x.options.length >= 2 && typeof x.answer === "number" && x.options[x.answer] !== undefined;
-      }).slice(0, 5);
-      if (!qs.length || unsafe(text)) { b.textContent = "I couldn't make a good quiz on that. Try a more specific topic, like \"Newton's laws\"."; return; }
-      b.remove(); runQuiz(qs);
-    }).catch(function () { b.classList.remove("typing"); b.textContent = "Sorry, I got stuck. Try again."; });
-  }
-  function runQuiz(qs) {
-    var box = say("bot", ""); box.classList.add("quiz-q");
-    var i = 0, score = 0, wrong = [];
-    function next() {
-      if (i >= qs.length) {
-        var added = app().addCards(wrong);
-        box.innerHTML = "<b>Score: " + score + " / " + qs.length + "</b><br>" +
-          (added ? added + " question(s) you missed are now review cards." : "Perfect — nothing to revise!");
-        if (score >= Math.ceil(qs.length * 0.6)) app().confetti();
-        return;
-      }
-      var q = qs[i];
-      box.innerHTML = "<b>Q" + (i + 1) + ". " + esc(q.q) + "</b>" +
-        q.options.map(function (o, k) { return '<button type="button" class="opt" data-k="' + k + '">' + esc(o) + "</button>"; }).join("");
-      $("ai-log").scrollTop = $("ai-log").scrollHeight;
-    }
-    box.addEventListener("click", function (e) {
-      var btn = e.target.closest(".opt");
-      if (!btn || btn.disabled) return;
-      var q = qs[i], k = Number(btn.dataset.k);
-      box.querySelectorAll(".opt").forEach(function (o) { o.disabled = true; if (Number(o.dataset.k) === q.answer) o.classList.add("right"); });
-      if (k === q.answer) score += 1;
-      else { btn.classList.add("wrong"); wrong.push({ question: q.q, answer: q.options[q.answer] + (q.why ? " — " + q.why : "") }); }
-      setTimeout(function () { i += 1; next(); }, 1100);
-    });
-    next();
+    if (model) { say("bot", t("tipPlan", { s: plan.top })); tipFor(plan.top, topicFor(app().snapshot(), plan.top), true); }
   }
 
   /* ---------- buttons ---------- */
@@ -336,13 +241,6 @@
       if (!s) { say("bot", "Log a session first, or type a subject below."); return; }
       tipFor(s, topicFor(d, s)); return;
     }
-    if (kind === "quiz" || kind === "explain") {
-      if (!big) { say("bot", t("needBig")); return; }
-      var topic = text || (kind === "quiz" && d.next && d.next.topic) || "";
-      if (!topic) { say("bot", "Type a topic first (like Photosynthesis), then tap the button."); return; }
-      if (kind === "quiz") quiz(topic); else explain(topic);
-      input.value = ""; return;
-    }
     if (!text) return;
     if (unsafe(text)) { say("me", text); say("bot", "That's one for a trusted adult, teacher or doctor. I can help you with how to study, though!"); input.value = ""; return; }
     var a = readAsk(text);
@@ -351,7 +249,6 @@
   }
 
   $("ai-wake").addEventListener("click", wake);
-  $("big-wake").addEventListener("click", wakeBig);
   $("ai-level").addEventListener("change", saveProfile);
   $("ai-exam").addEventListener("change", saveProfile);
   $("ai-form").addEventListener("submit", function (e) { e.preventDefault(); run("ask"); });

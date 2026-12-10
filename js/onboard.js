@@ -112,10 +112,11 @@
     var name = $("su-name").value.trim();
     $("su-done-title").textContent = name ? t("suDoneName", { n: name }) : t("suDone");
     var lvl = $("su-level").value + (needsStream($("su-level").value) ? " · " + $("su-stream").value : "") + ($("su-section").value.trim() ? " · " + t("suSectionShort") + " " + $("su-section").value.trim() : "");
-    $("su-summary").innerHTML = [
-      "🎓 " + lvl, "📚 " + chosen.join(", "), "🎯 " + t("suGoalLine", { h: p.goalHours }),
-      $("su-exam").value ? "🗓 " + t("suExamLine", { d: new Date($("su-exam").value + "T00:00:00").toLocaleDateString(i18n.dateLocale(), { day: "numeric", month: "short", year: "numeric" }) }) : "", "⏰ " + t("suTimeLine", { t: $("su-time").value || "18:00" })
-    ].filter(Boolean).map(function (x) { return "<li>" + x.replace(/</g, "&lt;") + "</li>"; }).join("");
+    var esc = function (x) { return String(x).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+    var rows = [[t("suLblClass"), lvl], [t("suLblSubjects"), chosen.join(", ")], [t("suLblGoal"), t("suGoalLine", { h: p.goalHours })]];
+    if ($("su-exam").value) rows.push([t("suLblExam"), new Date($("su-exam").value + "T00:00:00").toLocaleDateString(i18n.dateLocale(), { day: "numeric", month: "short", year: "numeric" })]);
+    rows.push([t("suLblTime"), $("su-time").value || "18:00"]);
+    $("su-summary").innerHTML = rows.map(function (r) { return "<li><span>" + esc(r[0]) + "</span><b>" + esc(r[1]) + "</b></li>"; }).join("");
     $("su-go").textContent = t("suFirst", { s: chosen[0] || "" });
   }
 
