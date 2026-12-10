@@ -146,6 +146,7 @@
     write(profile);
     try { localStorage.setItem(COACH_KEY, JSON.stringify({ level: profile.level, exam: profile.exam })); } catch (e) { /* ignore */ }
     $("setup").hidden = true;
+    if (window.TenketsuYear) window.TenketsuYear.seedFromProfile(profile);
     app().applyProfile(profile);
     if (startNow) app().startFocus(chosen[0] || "", "", 25);
   }

@@ -456,6 +456,9 @@
       return '<option value="' + esc(o.value) + '">' + esc(o.label) + "</option>";
     }).join("");
     sel.value = opts.some(function (o) { return o.value === cur; }) ? cur : "all";
+    var ns = $("notes-subject"), nCur = ns.value;
+    ns.innerHTML = opts.map(function (o) { return '<option>' + esc(o.label) + "</option>"; }).join("");
+    if (nCur) ns.value = nCur;
     filter.subject = sel.value;
   }
   $("subject-chips").addEventListener("click", function (e) {
@@ -597,13 +600,60 @@
     focus.running = true; focus.startedAt = Date.now(); focus.endAt = Date.now() + focus.left * 1000;
     focus.tick = setInterval(focusTick, 250);
     drawFocus();
+    lockScreen(true);
+  });
+
+  /* Focus lock: full screen, screen kept awake, and leaving the app stops the clock.
+     A website can't switch off other apps, so the block guide shows the phone's own blocker. */
+  var wake = null;
+  function lockScreen(on) {
+    try {
+      if (on) {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(function () {});
+        if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (w) { wake = w; }).catch(function () {});
+      } else {
+        if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+        if (wake) { wake.release().catch(function () {}); wake = null; }
+      }
+    } catch (e) { /* older browsers: the timer still works */ }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!focus.running) return;
+    if (document.hidden) { focus.leftAt = Date.now(); focus.leaves = (focus.leaves || 0) + 1; return; }
+    if (!focus.leftAt) return;
+    var away = Date.now() - focus.leftAt;
+    focus.leftAt = 0;
+    focus.endAt += away; focus.startedAt += away;          // time spent in other apps does not count
+    $("focus-warn").textContent = t("focusLeft", { n: focus.leaves, s: Math.round(away / 1000) });
+    $("focus-warn").hidden = false;
+    beep();
+    if (navigator.wakeLock && !wake) navigator.wakeLock.request("screen").then(function (w) { wake = w; }).catch(function () {});
+  });
+  $("block-open").addEventListener("click", function () {
+    var g = $("block-guide");
+    g.hidden = !g.hidden;
+    if (g.hidden) return;
+    var ua = navigator.userAgent, os = /iPhone|iPad|iPod/.test(ua) ? "iphone" : /Android/.test(ua) ? "android" : "laptop";
+    document.querySelectorAll("#block-tabs .chip").forEach(function (c) { c.classList.toggle("on", c.dataset.os === os); });
+    $("block-steps").textContent = t("block_" + os);
+  });
+  $("block-tabs").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-os]");
+    if (!b) return;
+    document.querySelectorAll("#block-tabs .chip").forEach(function (c) { c.classList.toggle("on", c === b); });
+    $("block-steps").textContent = t("block_" + b.dataset.os);
   });
   $("focus-stop").addEventListener("click", function () {
     stopFocus();
     if (focus.spent < 60000) { $("focus-error").textContent = t("focusTooShort"); return; }
     askFocusConfidence();
   });
-  function askFocusConfidence() { $("focus-done").hidden = false; $("focus-conf").querySelector("button").focus(); }
+  function askFocusConfidence() {
+    lockScreen(false);
+    $("block-guide").hidden = true;
+    $("focus").classList.add("recalling");
+    $("focus-done").hidden = false; $("focus-conf").querySelector("button").focus();
+  }
   $("focus-conf").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-c]");
     if (!b) return;
@@ -612,26 +662,35 @@
     if (!r.ok) { $("focus-error").textContent = t(r.errors[Object.keys(r.errors)[0]]); return; }
     userActed = true;
     if (!addEntry(r.value)) return;
-    // Active recall: before closing, the student writes what they remember. It becomes tomorrow's review card.
-    focus.logged = { minutes: minutes, subject: r.value.subject, topic: r.value.topic };
+    focus.logged = { minutes: minutes, subject: r.value.subject, topic: r.value.topic, leaves: focus.leaves || 0 };
     $("focus-done").hidden = true;
-    $("focus").classList.add("recalling");
+    // Questions after the session (year.js): did you finish the chapter, then a quick test. Then recall.
+    if (window.TenketsuYear) window.TenketsuYear.afterSession(focus.logged, function (stretched) { focus.logged.stretched = stretched; showRecall(); });
+    else showRecall();
+  });
+  // Active recall: before closing, the student writes what they remember. It becomes tomorrow's review card.
+  function showRecall() {
+    var lg = focus.logged;
     $("focus-recall").hidden = false;
-    $("recall-hint").textContent = t("recallHint", { topic: r.value.topic });
+    $("recall-hint").textContent = t("recallHint", { topic: lg.topic });
     $("recall-text").value = "";
     $("recall-error").textContent = "";
     $("recall-text").focus();
-  });
+  }
   function finishFocus() {
     var done = focus.logged;
     focus.logged = null;
     $("focus").hidden = true;
     $("focus").classList.remove("recalling");
     $("focus-recall").hidden = true;
+    $("focus-warn").hidden = true;
+    focus.leaves = 0; focus.leftAt = 0;
+    lockScreen(false);
     setLength(focus.length);
     if (!done) return;
     confetti();
-    toast(t("focusLogged", { n: done.minutes, s: done.subject }));
+    toast(t("focusLogged", { n: done.minutes, s: done.subject }) + " " + (done.leaves ? t("focusLeaves", { n: done.leaves }) : t("focusClean")) +
+      (done.stretched ? " " + t("stretchWin") : ""));
     flyXP(done.minutes);
     render();
     show("home");
@@ -640,7 +699,7 @@
     var text = $("recall-text").value.trim(), done = focus.logged;
     if (!done) { finishFocus(); return; }
     if (text.length < 8 || S.looksLikeJunk(text)) { $("recall-error").textContent = t("recallShort"); return; }
-    makeCards([{ question: t("recallQ", { topic: done.topic, subject: done.subject }), answer: text }], 1);
+    makeCards([{ question: t("recallQ", { topic: done.topic, subject: done.subject }), answer: text, subject: done.subject }], 1);
     finishFocus();
     setTimeout(function () { toast(t("recallSaved")); }, 2600);
   });
@@ -705,7 +764,7 @@
       return c && c.question && c.answer && !S.looksLikeJunk(String(c.question)) && !S.looksLikeJunk(String(c.answer));
     }).map(function (c, i) {
       return { id: "card-" + Date.now().toString(36) + "-" + i + Math.random().toString(36).slice(2, 5),
-        question: String(c.question).trim().slice(0, 200), answer: String(c.answer).trim().slice(0, 300), box: 0, due: iso, createdAt: Date.now() + i };
+        question: String(c.question).trim().slice(0, 200), answer: String(c.answer).trim().slice(0, 300), box: 0, due: iso, createdAt: Date.now() + i, subject: c.subject ? String(c.subject).slice(0, 40) : undefined };
     });
     if (!made.length) return 0;
     cards = cards.concat(made);
@@ -742,8 +801,8 @@
   $("notes-make").addEventListener("click", showCloze);
   $("notes-preview").addEventListener("change", syncClozeBtn);
   $("notes-add").addEventListener("click", function () {
-    var keep = [];
-    $("notes-preview").querySelectorAll("input:checked").forEach(function (x) { keep.push(cloze[Number(x.dataset.i)]); });
+    var keep = [], subj = $("notes-subject").value;
+    $("notes-preview").querySelectorAll("input:checked").forEach(function (x) { var c = cloze[Number(x.dataset.i)]; c.subject = subj; keep.push(c); });
     var n = makeCards(keep);
     if (!n) return;
     userActed = true;
@@ -895,7 +954,9 @@
     renderInsights();
     renderReview();
     renderMe(streak);
+    renderHooks.forEach(function (fn) { try { fn(); } catch (e) { /* a broken add-on never breaks the app */ } });
   }
+  var renderHooks = [];
 
   // Bridge for ai.js: read-only numbers and a way to add cards.
   function applyProfile(p) {
@@ -911,6 +972,18 @@
 
   window.TenketsuApp = {
     applyProfile: applyProfile, setLang: changeLang,
+    entries: function () { return entries.slice(); },
+    cards: function () { return cards.slice(); },
+    dueCount: function () { return dueCards().length; },
+    gradeCard: function (id, ok) {
+      var card = cards.filter(function (c) { return c.id === id; })[0];
+      if (!card) return;
+      var nx = S.scheduleReview(ok, card.box, todayIso());
+      card.box = nx.box; card.due = nx.due;
+      save(store.KEYS.cards, cards);
+    },
+    onRender: function (fn) { renderHooks.push(fn); },
+    render: function () { render(); },
     startFocus: function (subject, topic, minutes) { openFocus(subject, topic, minutes); },
     snapshot: function () {
       var now = today(), weak = S.weakestSubject(entries), quiet = S.neglectedSubject(entries, now), next = smart.nextBest(entries, goalHours, now);

@@ -4,7 +4,7 @@
    Change CACHE when you ship new files so phones drop the old copy.
 */
 
-var CACHE = "tenketsu-static-v9";
+var CACHE = "tenketsu-static-v10";
 var LOCAL = [
   "./",
   "./index.html",
@@ -15,6 +15,8 @@ var LOCAL = [
   "./js/coach.js",
   "./js/smart.js",
   "./js/ai.js",
+  "./js/year.js",
+  "./js/syllabus-data.js",
   "./js/onboard.js",
   "./js/app.js",
   "./manifest.webmanifest",

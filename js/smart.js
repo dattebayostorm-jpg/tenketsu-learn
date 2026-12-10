@@ -233,5 +233,140 @@
     return out;
   }
 
-  root.TenketsuSmart = { parseQuick: parseQuick, subjectHealth: subjectHealth, nextBest: nextBest, insights: insights, makeCloze: makeCloze };
+
+  /* ---------- the academic year: syllabus lookup, today's plan, comfort-zone challenge ---------- */
+  var SUBJ_ALIAS = { maths: "mathematics", math: "mathematics", evs: "environmental studies", computer: "information technology",
+    accounting: "accountancy", programming: "computer science", "research methods": "research methodology" };
+
+  // Suggested chapter names for a subject at a level, from syllabus-data.js. [] when we have none.
+  function chaptersFor(data, level, subject) {
+    if (!data || !subject) return [];
+    var key = String(subject).toLowerCase().trim();
+    function pick(table) {
+      if (!table) return null;
+      var names = Object.keys(table), want = [key, SUBJ_ALIAS[key] || ""];
+      for (var i = 0; i < names.length; i += 1) if (want.indexOf(names[i].toLowerCase()) >= 0) return table[names[i]].slice();
+      for (i = 0; i < names.length; i += 1) {
+        var n = names[i].toLowerCase();
+        if (n.indexOf(key) === 0 || key.indexOf(n) === 0) return table[names[i]].slice();
+      }
+      return null;
+    }
+    var m = /^Class (\d+)/.exec(level || "");
+    if (m) {
+      var cls = data.school[m[1]];
+      if (!cls) return [];
+      if (key === "social science" || key === "social studies") {
+        var out = [];
+        ["History", "Geography", "Democratic Politics", "Social and Political Life", "Economics"].forEach(function (s) {
+          (cls[s] || []).forEach(function (c) { out.push(s + ": " + c); });
+        });
+        return out;
+      }
+      return pick(cls) || [];
+    }
+    if (/^UG /.test(level || "")) {
+      var r = pick(data.ug[String(level).slice(3).trim()]);
+      if (r) return r;
+      for (var b in data.ug) { r = pick(data.ug[b]); if (r) return r; }
+      return [];
+    }
+    if (level === "PG") return pick(data.pg) || [];
+    if (level === "PhD") return pick(data.phd) || [];
+    return [];
+  }
+
+  function findCI(obj, key) {
+    var ks = Object.keys(obj || {});
+    for (var i = 0; i < ks.length; i += 1) if (ks[i].toLowerCase() === key) return obj[ks[i]];
+    return null;
+  }
+
+  /* Today's plan: which subject, which chapter, how long, and why.
+     o = { entries, subjects, syllabus {Subject: [{n, s: 0 todo | 1 doing | 2 done}]}, exams [{name, date, subjects}],
+           timetable {0..6: [subjects taught that weekday]}, goalHours, today } */
+  function dailyPlan(o) {
+    var today = o.today, iso = S.toISODate(today), wd = today.getDay(), entries = o.entries || [];
+    var health = subjectHealth(entries, today), hmap = {};
+    health.forEach(function (h) { hmap[h.subject.toLowerCase()] = h; });
+    var names = {};
+    function add(s) { if (s && String(s).trim()) { var k = String(s).trim().toLowerCase(); if (!names[k]) names[k] = String(s).trim(); } }
+    (o.subjects || []).forEach(add);
+    health.forEach(function (h) { add(h.subject); });
+    Object.keys(o.syllabus || {}).forEach(add);
+    (o.exams || []).forEach(function (e) { (e.subjects || []).forEach(add); });
+    var taught = ((o.timetable || {})[wd] || []).map(function (s) { return String(s).toLowerCase(); });
+    var budget = o.goalHours ? Math.round(o.goalHours * 60 / 7 / 5) * 5 : 60;
+    budget = Math.max(30, Math.min(240, budget));
+
+    var cands = Object.keys(names).map(function (k) {
+      var s = names[k], h = hmap[k], ch = findCI(o.syllabus, k) || [];
+      var rem = ch.filter(function (c) { return c.s !== 2; }), doing = ch.filter(function (c) { return c.s === 1; })[0];
+      var ex = null;
+      (o.exams || []).forEach(function (e) {
+        var d = S.daysBetween(iso, e.date);
+        if (!(d >= 0)) return;
+        var has = !e.subjects || !e.subjects.length || e.subjects.some(function (x) { return String(x).toLowerCase() === k; });
+        if (has && (!ex || d < ex.days)) ex = { days: d, name: e.name };
+      });
+      var inClass = taught.indexOf(k) >= 0;
+      var score = (h ? (5 - h.average) * 1.5 : 2) + (h ? Math.min(h.daysSince, 10) * 0.4 : 1.5) +
+        (ex && ex.days <= 45 ? (45 - ex.days) / 5 : 0) + (inClass ? 2.5 : 0) + (ch.length ? rem.length / ch.length * 2 : 0);
+      var low = null;
+      entries.forEach(function (e) {
+        if (e.subject.trim().toLowerCase() === k && e.confidence <= 3 && (!low || e.confidence < low.confidence)) low = e;
+      });
+      var kind, chapter;
+      if (inClass) { kind = "class"; chapter = doing ? doing.n : rem[0] ? rem[0].n : low ? low.topic : ""; }
+      else if (ex && ex.days <= 14 && low) { kind = "revise"; chapter = low.topic; }
+      else if (doing) { kind = "learn"; chapter = doing.n; }
+      else if (low) { kind = "fix"; chapter = low.topic; }
+      else if (rem[0]) { kind = "learn"; chapter = rem[0].n; }
+      else { kind = "revise"; chapter = ch.length ? ch[ch.length - 1].n : ""; }
+      var why = ex && ex.days <= 14 ? { key: "pwExam", vars: { s: s, d: ex.days, e: ex.name } }
+        : inClass ? { key: "pwClass", vars: { s: s } }
+        : h && h.average < 3.5 ? { key: "pwWeak", vars: { s: s, a: h.average.toFixed(1) } }
+        : h && h.daysSince >= 4 ? { key: "pwNeglect", vars: { s: s, d: h.daysSince } }
+        : ch.length ? { key: "pwSyllabus", vars: { s: s, r: rem.length, t: ch.length } }
+        : { key: "pwBalance", vars: { s: s } };
+      return { subject: s, chapter: chapter, kind: kind, why: why, score: score, average: h ? h.average : null };
+    }).sort(function (a, b) { return b.score - a.score; });
+
+    var n = budget < 45 ? 1 : budget < 75 ? 2 : 3;
+    var picked = cands.slice(0, n);
+    // Hardest first: the lowest-confidence subject goes to the top while energy is highest.
+    var hardest = null;
+    picked.forEach(function (p) { if (p.average !== null && (!hardest || p.average < hardest.average)) hardest = p; });
+    if (hardest) { picked.splice(picked.indexOf(hardest), 1); picked.unshift(hardest); hardest.hardest = true; }
+    var shares = picked.length === 1 ? [1] : picked.length === 2 ? [0.6, 0.4] : [0.45, 0.35, 0.2];
+    picked.forEach(function (p, i) { p.minutes = Math.max(15, Math.round(budget * shares[i] / 5) * 5); p.id = iso + "|" + p.subject.toLowerCase(); });
+    return { date: iso, budget: budget, blocks: picked };
+  }
+
+  /* One challenge a day that pushes the student out of their comfort zone, built from their own log. */
+  function stretch(entries, today) {
+    var health = subjectHealth(entries, today);
+    if (!health.length) return null;
+    var weak = health.slice().sort(function (a, b) { return a.average - b.average; })[0];
+    var week = S.entriesInWeek(entries, today), total = S.sumMinutes(week);
+    if (total >= 60 && weak.average < 3.5) {
+      var comfy = 0;
+      week.forEach(function (e) {
+        var h = health.filter(function (x) { return x.subject.toLowerCase() === e.subject.trim().toLowerCase(); })[0];
+        if (h && h.average >= 4) comfy += e.minutes;
+      });
+      var p = Math.round(comfy / total * 100);
+      if (p >= 50) return { key: "chComfort", vars: { p: p, s: weak.subject }, subject: weak.subject, minutes: 25 };
+    }
+    if (weak.average < 3.5 && weak.daysSince >= 3) return { key: "chAvoid", vars: { s: weak.subject, d: weak.daysSince }, subject: weak.subject, minutes: 25 };
+    if (week.length >= 3) {
+      var avg = Math.round(total / week.length);
+      if (avg < 30) { var m = Math.min(60, Math.round((avg + 15) / 5) * 5); return { key: "chLonger", vars: { a: avg, m: m }, subject: weak.subject, minutes: m }; }
+    }
+    var last = S.sortNewest(entries).slice(0, 5);
+    if (last.length >= 5 && last.every(function (e) { return e.confidence >= 4; })) return { key: "chHarder", vars: { s: last[0].subject }, subject: last[0].subject, minutes: 30 };
+    return { key: "chHardFirst", vars: { s: weak.subject }, subject: weak.subject, minutes: 25 };
+  }
+
+  root.TenketsuSmart = { parseQuick: parseQuick, subjectHealth: subjectHealth, nextBest: nextBest, insights: insights, makeCloze: makeCloze, chaptersFor: chaptersFor, dailyPlan: dailyPlan, stretch: stretch };
 })(typeof window !== "undefined" ? window : globalThis);

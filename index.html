@@ -25,6 +25,7 @@
     <button class="tab active" data-view="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span data-i18n="navHome">Today</span></button>
     <button class="tab" data-view="log"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="navLog">Log</span></button>
     <button class="tab" data-view="history"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span data-i18n="navHistory">History</span></button>
+    <button class="tab" data-view="year"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="1.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span data-i18n="navYear">Year</span></button>
     <button class="tab" data-view="coach"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/></svg><span data-i18n="navCoach">Coach</span></button>
     <button class="tab" data-view="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span data-i18n="navMe">Me</span></button>
     <div class="rail-foot">
@@ -78,6 +79,18 @@
             <button class="btn ghost" id="next-log" data-i18n="logInstead">Log it instead</button>
           </div>
         </div>
+      </div>
+
+      <!-- Today's plan: which subject, which chapter, how long, why -->
+      <div class="card plan-card" id="plan-card">
+        <div class="card-head"><h3 data-i18n="planTitle">Today's plan</h3><span class="small muted"><span id="plan-meta"></span> · <button class="link small" id="plan-replan" type="button" data-i18n="planReplan">Re-plan</button></span></div>
+        <ol class="plan-list" id="plan-list"></ol>
+        <p class="small plan-done" id="plan-done" hidden data-i18n="planAllDone">Today's plan is done.</p>
+      </div>
+
+      <div class="card stretch" id="stretch-card" hidden>
+        <div><h3 data-i18n="stretchTitle">Out of your comfort zone</h3><p id="stretch-text"></p><p class="small muted" id="stretch-state"></p></div>
+        <button class="btn" id="stretch-go" type="button" data-i18n="stretchGo">Take it on</button>
       </div>
 
       <!-- F6: smart alerts -->
@@ -212,6 +225,39 @@
       <div id="history"></div>
     </section>
 
+    <!-- ======================= YEAR ======================= -->
+    <section id="view-year" class="view" aria-labelledby="h-year">
+      <header class="top"><div><p class="eyebrow" id="year-sub"></p><h1 id="h-year" data-i18n="yearTitle">Your year</h1></div></header>
+      <div class="grid2">
+        <div class="card">
+          <div class="card-head"><h3 data-i18n="examsTitle">Exams</h3></div>
+          <ul class="exam-list" id="exam-list"></ul>
+          <details class="add-card">
+            <summary data-i18n="examAdd">+ Add an exam</summary>
+            <form id="exam-form" class="stack" novalidate>
+              <input id="exam-name" maxlength="40" data-i18n-ph="examNamePh" placeholder="Exam name, e.g. Half-yearly">
+              <input id="exam-date" type="date" aria-label="Exam date">
+              <p class="small muted" data-i18n="examSubjHint">Which subjects? (none picked = all)</p>
+              <div class="chipset" id="exam-subjects"></div>
+              <button class="btn small primary" type="submit" data-i18n="examAddBtn">Add exam</button>
+              <p class="err" id="exam-error" role="alert"></p>
+            </form>
+          </details>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 data-i18n="ttTitle">Class timetable</h3></div>
+          <p class="small muted" data-i18n="ttHint">Tap what's taught at school each day. That evening, the plan revises it while it's fresh.</p>
+          <div class="tt" id="timetable"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3 data-i18n="sylTitle">Syllabus</h3><span class="small muted" id="syl-total"></span></div>
+        <p class="small muted" data-i18n="sylHint">Tap a chapter to mark it: not started → studying → done.</p>
+        <div id="syllabus"></div>
+        <p class="tiny muted" data-i18n="sylNote">Suggested lists are NCERT-style chapter names. Edit them to match your school.</p>
+      </div>
+    </section>
+
     <!-- ======================= COACH ======================= -->
     <section id="view-coach" class="view" aria-labelledby="h-coach">
       <header class="top"><div><p class="eyebrow accent" data-i18n="coachEyebrow">On-device AI · nothing leaves your phone</p><h1 id="h-coach" data-i18n="coachTitle">Your study coach</h1></div></header>
@@ -236,6 +282,7 @@
           <details class="add-card" id="notes-box">
             <summary data-i18n="notesTitle">+ Make cards from your notes</summary>
             <p class="small muted" data-i18n="notesHint">Paste your notes or snap a photo. Key words become fill-in-the-blank cards.</p>
+            <select id="notes-subject" aria-label="Subject"></select>
             <textarea id="notes-text" rows="5" maxlength="6000" data-i18n-ph="notesPh" placeholder="Paste notes here…"></textarea>
             <div class="inline wrap">
               <label class="btn small ghost file-btn"><input type="file" id="notes-photo" accept="image/*" capture="environment" hidden><span data-i18n="notesPhoto">📷 Photo of notes</span></label>
@@ -332,14 +379,34 @@
       <button class="btn primary" id="focus-go" type="button" data-i18n="start">Start</button>
       <button class="btn ghost" id="focus-stop" type="button" data-i18n="finishEarly">Finish &amp; log</button>
     </div>
+    <p class="focus-warn" id="focus-warn" role="alert" hidden></p>
+    <button class="link small" id="block-open" type="button" data-i18n="blockOpen">Block distracting apps</button>
+    <div class="block-guide" id="block-guide" hidden>
+      <p class="block-title" data-i18n="blockTitle">Block Instagram, YouTube and the rest while you study</p>
+      <p class="small muted" data-i18n="blockHonest">A website can't switch off other apps by itself, so use your phone's own blocker.</p>
+      <div class="chipset" id="block-tabs"><button type="button" class="chip on" data-os="android">Android</button><button type="button" class="chip" data-os="iphone">iPhone</button><button type="button" class="chip" data-os="laptop" data-i18n="blockLaptop">Laptop</button></div>
+      <p class="block-steps" id="block-steps"></p>
+    </div>
     <p class="err" id="focus-error" role="alert"></p>
-    <div id="focus-done" hidden>
+    <div id="focus-done" class="after" hidden>
       <p data-i18n="howWasIt">Nice. How confident do you feel now?</p>
       <div class="conf" id="focus-conf">
         <button type="button" data-c="1">1</button><button type="button" data-c="2">2</button><button type="button" data-c="3">3</button><button type="button" data-c="4">4</button><button type="button" data-c="5">5</button>
       </div>
     </div>
-    <div id="focus-recall" class="recall" hidden>
+    <div id="after-chapter" class="after" hidden>
+      <p class="recall-title" id="ac-q"></p>
+      <div class="inline center wrap" id="ac-buttons">
+        <button class="btn primary" type="button" data-ac="2" data-i18n="acDone">Yes, done</button>
+        <button class="btn" type="button" data-ac="1" data-i18n="acHalf">Halfway</button>
+        <button class="btn ghost" type="button" data-ac="1" data-i18n="acNot">Not yet</button>
+      </div>
+    </div>
+    <div id="after-test" class="after test" hidden>
+      <p class="small muted"><span data-i18n="testTitle">Quick test</span> · <span id="test-count"></span></p>
+      <div id="test-body"></div>
+    </div>
+    <div id="focus-recall" class="recall after" hidden>
       <p class="recall-title" data-i18n="recallTitle">Before you go — what do you remember?</p>
       <p class="small muted" id="recall-hint"></p>
       <textarea id="recall-text" rows="4" maxlength="300" data-i18n-ph="recallPh" placeholder="e.g. Light bends when it enters glass…"></textarea>
@@ -423,7 +490,9 @@
   <script src="js/coach.js" defer></script>
   <script src="js/smart.js" defer></script>
   <script src="js/app.js" defer></script>
+  <script src="js/syllabus-data.js" defer></script>
   <script src="js/ai.js" defer></script>
+  <script src="js/year.js" defer></script>
   <script src="js/onboard.js" defer></script>
 </body>
 </html>
