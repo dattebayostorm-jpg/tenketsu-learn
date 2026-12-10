@@ -37,5 +37,14 @@ check("insights: some found", ins.length >= 2);
 check("insights: days line present", ins.some(function (x) { return x.key === "inDays"; }));
 check("insights: none for empty", M.insights([], 10, today).length === 0);
 
+var notes = "Photosynthesis happens in the chloroplast. Light travels at 300000 km per second in a vacuum. " +
+  "The mitochondria releases energy from glucose during respiration. ok. Newton gave three laws of motion that explain movement.";
+var cz = M.makeCloze(notes);
+check("cloze: makes cards from sentences", cz.length === 4);
+check("cloze: number is the blank", cz[1].answer === "300000 km" && cz[1].question.indexOf("_____") !== -1);
+check("cloze: key term picked", cz[0].answer === "Photosynthesis" && cz[2].answer === "mitochondria");
+check("cloze: empty text gives none", M.makeCloze("").length === 0);
+check("cloze: answer removed from question", cz.every(function (c) { return c.question.indexOf(c.answer) === -1; }));
+
 if (failed) { console.error(failed + " failed"); process.exit(1); }
 console.log("All smart checks passed");

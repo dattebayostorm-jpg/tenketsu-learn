@@ -195,5 +195,43 @@
     return out.slice(0, 6);
   }
 
-  root.TenketsuSmart = { parseQuick: parseQuick, subjectHealth: subjectHealth, nextBest: nextBest, insights: insights };
+
+  /* Notes -> fill-in-the-blank cards (active recall). No AI: pick the key word of each good sentence.
+     Priority: a number, then a Capitalised term that is not the first word, then the longest
+     non-common word (6+ letters). Returns [{question, answer}]. */
+  var COMMON = /^(because|between|through|without|another|however|therefore|together|important|different|example|following|usually|something|everything|including|several|actually|really|should|would|could|which|their|there|these|those|where|while|about|after|before|other|under|being|called|during|within|become|becomes|people|things|always|around|number|another)$/i;
+  function makeCloze(text, max) {
+    max = max || 8;
+    var clean = String(text || "").replace(/\s+/g, " ").trim().slice(0, 6000);
+    var sentences = clean.match(/[^.!?।]+[.!?।]+/g) || (clean ? [clean] : []);
+    var out = [], used = {};
+    sentences.forEach(function (raw) {
+      if (out.length >= max) return;
+      var sen = raw.trim();
+      var words = sen.split(" ");
+      if (words.length < 5 || words.length > 40) return;
+      var pick = null, m;
+      if ((m = sen.match(/\b\d[\d,.]*(?:\s?%|\s?(?:km|kg|cm|mm|m|g|s|years?|°C))?/))) pick = m[0].trim();
+      if (!pick) {
+        for (var i = 1; i < words.length; i += 1) {
+          var w = words[i].replace(/[^A-Za-zऀ-෿'-]/g, "");
+          if (/^[A-Z][a-z]{2,}/.test(w) && !used[w.toLowerCase()]) { pick = w; break; }
+        }
+      }
+      if (!pick) {
+        words.forEach(function (x) {
+          var w = x.replace(/[^A-Za-z'-]/g, "");
+          if (w.length >= 6 && !COMMON.test(w) && !used[w.toLowerCase()] && (!pick || w.length > pick.length)) pick = w;
+        });
+      }
+      if (!pick || pick.length < 2) return;
+      var at = sen.indexOf(pick);
+      if (at === -1) return;
+      used[pick.toLowerCase()] = true;
+      out.push({ question: (sen.slice(0, at) + "_____" + sen.slice(at + pick.length)).slice(0, 200), answer: pick.replace(/[.,;:]+$/, "") });
+    });
+    return out;
+  }
+
+  root.TenketsuSmart = { parseQuick: parseQuick, subjectHealth: subjectHealth, nextBest: nextBest, insights: insights, makeCloze: makeCloze };
 })(typeof window !== "undefined" ? window : globalThis);

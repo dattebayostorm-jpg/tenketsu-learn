@@ -554,6 +554,8 @@
     $("focus-topic").value = topic || $("f-topic").value || "";
     setLength(minutes || 25);
     $("focus-done").hidden = true;
+    $("focus-recall").hidden = true;
+    $("focus").classList.remove("recalling");
     $("focus-error").textContent = "";
     $("focus").hidden = false;
     $(subject ? "focus-go" : "focus-subject").focus();
@@ -604,18 +606,43 @@
     if (!r.ok) { $("focus-error").textContent = t(r.errors[Object.keys(r.errors)[0]]); return; }
     userActed = true;
     if (!addEntry(r.value)) return;
+    // Active recall: before closing, the student writes what they remember. It becomes tomorrow's review card.
+    focus.logged = { minutes: minutes, subject: r.value.subject, topic: r.value.topic };
+    $("focus-done").hidden = true;
+    $("focus").classList.add("recalling");
+    $("focus-recall").hidden = false;
+    $("recall-hint").textContent = t("recallHint", { topic: r.value.topic });
+    $("recall-text").value = "";
+    $("recall-error").textContent = "";
+    $("recall-text").focus();
+  });
+  function finishFocus() {
+    var done = focus.logged;
+    focus.logged = null;
     $("focus").hidden = true;
+    $("focus").classList.remove("recalling");
+    $("focus-recall").hidden = true;
     setLength(focus.length);
+    if (!done) return;
     confetti();
-    toast(t("focusLogged", { n: minutes, s: r.value.subject }));
-    flyXP(minutes);
+    toast(t("focusLogged", { n: done.minutes, s: done.subject }));
+    flyXP(done.minutes);
     render();
     show("home");
+  }
+  $("recall-save").addEventListener("click", function () {
+    var text = $("recall-text").value.trim(), done = focus.logged;
+    if (!done) { finishFocus(); return; }
+    if (text.length < 8 || S.looksLikeJunk(text)) { $("recall-error").textContent = t("recallShort"); return; }
+    makeCards([{ question: t("recallQ", { topic: done.topic, subject: done.subject }), answer: text }], 1);
+    finishFocus();
+    setTimeout(function () { toast(t("recallSaved")); }, 2600);
   });
+  $("recall-skip").addEventListener("click", finishFocus);
   document.querySelectorAll("#focus-lengths .chip").forEach(function (c) {
     c.addEventListener("click", function () { if (!focus.running) setLength(Number(c.dataset.len)); });
   });
-  $("focus-close").addEventListener("click", function () { $("focus").hidden = true; });
+  $("focus-close").addEventListener("click", function () { if (focus.logged) finishFocus(); else $("focus").hidden = true; });
   $("open-focus").addEventListener("click", function () { openFocus("", "", 25); });
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
@@ -666,8 +693,8 @@
     if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("flash")) { e.preventDefault(); e.target.classList.toggle("flip"); }
   });
 
-  function makeCards(list) {
-    var iso = todayIso();
+  function makeCards(list, dueInDays) {
+    var iso = dueInDays ? S.addDays(todayIso(), dueInDays) : todayIso();
     var made = (list || []).filter(function (c) {
       return c && c.question && c.answer && !S.looksLikeJunk(String(c.question)) && !S.looksLikeJunk(String(c.answer));
     }).map(function (c, i) {
@@ -690,10 +717,105 @@
     if (makeCards([{ question: q, answer: a }])) { $("card-form").reset(); toast(t("cardAdded")); }
   });
 
+  /* ---------------- NOTES -> FILL-IN-THE-BLANK CARDS ---------------- */
+  var cloze = [];
+  function showCloze() {
+    cloze = smart.makeCloze($("notes-text").value, 10);
+    $("notes-preview").innerHTML = cloze.map(function (c, i) {
+      return '<li><input type="checkbox" checked data-i="' + i + '" aria-label="Keep"><span>' + esc(c.question) + " → <b>" + esc(c.answer) + "</b></span></li>";
+    }).join("");
+    $("notes-status").textContent = cloze.length ? "" : t("notesNone");
+    syncClozeBtn();
+  }
+  function syncClozeBtn() {
+    var n = $("notes-preview").querySelectorAll("input:checked").length;
+    $("notes-add").hidden = !cloze.length;
+    $("notes-add").disabled = !n;
+    $("notes-add").textContent = t("notesAdd", { n: n });
+  }
+  $("notes-make").addEventListener("click", showCloze);
+  $("notes-preview").addEventListener("change", syncClozeBtn);
+  $("notes-add").addEventListener("click", function () {
+    var keep = [];
+    $("notes-preview").querySelectorAll("input:checked").forEach(function (x) { keep.push(cloze[Number(x.dataset.i)]); });
+    var n = makeCards(keep);
+    if (!n) return;
+    userActed = true;
+    toast(t("cardsMade", { n: n }));
+    $("notes-text").value = ""; $("notes-preview").innerHTML = ""; cloze = []; syncClozeBtn();
+  });
+  // Photo of notes: Tesseract.js reads the text in the browser (the photo never leaves the device).
+  var ocr = null;
+  function loadOcr() {
+    if (ocr) return ocr;
+    ocr = new Promise(function (resolve, reject) {
+      var sc = document.createElement("script");
+      sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      sc.onload = function () { resolve(window.Tesseract); };
+      sc.onerror = function () { ocr = null; reject(new Error("load")); };
+      document.head.appendChild(sc);
+    });
+    return ocr;
+  }
+  $("notes-photo").addEventListener("change", function () {
+    var file = this.files && this.files[0];
+    if (!file) return;
+    $("notes-status").textContent = t("notesReading", { p: 0 });
+    loadOcr().then(function (T) {
+      return T.recognize(file, "eng", { logger: function (m) {
+        if (m.status === "recognizing text") $("notes-status").textContent = t("notesReading", { p: Math.round(m.progress * 100) });
+      } });
+    }).then(function (res) {
+      var text = (res && res.data && res.data.text || "").replace(/-\n/g, "").replace(/\n+/g, " ").trim();
+      if (text.length < 20) throw new Error("empty");
+      $("notes-text").value = text;
+      $("notes-status").textContent = "";
+      showCloze();
+    }).catch(function () { $("notes-status").textContent = t("notesOcrFail"); });
+    this.value = "";
+  });
+
+  /* ---------------- SHARE + REMINDER ---------------- */
+  var lastStreak = 0;
+  function shareText() {
+    var now = today(), week = S.weekMinutes(entries, now), weak = S.weakestSubject(entries);
+    var parts = [t("sharePrefix"), "⏱ " + i18n.duration(week) + (goalHours ? " / " + goalHours + " h" : "")];
+    if (lastStreak > 0) parts.push("🔥 " + t("shareStreak", { n: lastStreak }));
+    if (weak) parts.push("🎯 " + t("shareWorking", { s: weak.subject }));
+    return parts.join("\n") + "\n" + t("shareBeat");
+  }
+  $("share-btn").addEventListener("click", function () {
+    var text = shareText(), url = location.origin + location.pathname;
+    if (navigator.share) { navigator.share({ title: "Tenketsu Learn", text: text, url: url }).catch(function () {}); return; }
+    var full = text + "\n" + url;
+    (navigator.clipboard ? navigator.clipboard.writeText(full) : Promise.reject()).then(function () { toast(t("shareCopied")); })
+      .catch(function () { window.prompt(t("shareCopied"), full); });
+  });
+  $("remind-btn").addEventListener("click", function () {
+    var tm = ($("remind-time").value || "18:00").split(":"), d = new Date();
+    var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+    var start = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "T" + pad(Number(tm[0])) + pad(Number(tm[1])) + "00";
+    var endMin = Number(tm[0]) * 60 + Number(tm[1]) + 25;
+    var end = start.slice(0, 9) + pad(Math.floor(endMin / 60) % 24) + pad(endMin % 60) + "00";
+    var ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tenketsu Learn//EN", "BEGIN:VEVENT",
+      "UID:tenketsu-study-" + Date.now() + "@tenketsu-learn", "DTSTAMP:" + new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z",
+      "DTSTART:" + start, "DTEND:" + end, "RRULE:FREQ=DAILY", "SUMMARY:" + t("remindEvent"),
+      "DESCRIPTION:" + location.origin + location.pathname + "?start=1",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + t("remindEvent"), "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
+    a.download = "tenketsu-study-reminder.ics";
+    document.body.appendChild(a); a.click(); a.remove();
+    toast(t("remindDone"));
+  });
+
   /* ---------------- ME ---------------- */
   var BADGE_ICONS = { first: "🌱", streak3: "🔥", streak7: "⚡", fivehours: "⏳", confident: "💎", goal: "🎯", ten: "🏅", deep: "🧠" };
 
   function renderMe(streak) {
+    lastStreak = streak;
+    $("share-preview").textContent = entries.length ? shareText() : t("shareEmpty");
+    $("share-btn").disabled = !entries.length;
     $("s-total").textContent = hours(S.sumMinutes(entries));
     $("s-sessions").textContent = entries.length;
     $("s-freeze").textContent = freezeState.bank;
@@ -791,6 +913,11 @@
   resetForm();
   render();
   show((location.hash || "#home").slice(1));
+  // Home-screen shortcut "Study now" (?start=1): straight into focus on the subject the plan picked.
+  if (/[?&]start=1/.test(location.search)) {
+    history.replaceState(null, "", location.pathname + (location.hash || ""));
+    $("next-start").click();
+  }
   window.addEventListener("hashchange", function () { show(location.hash.slice(1)); });
   // Chart.js loads with "defer" and may arrive just after us.
   if (!window.Chart) window.addEventListener("load", renderChart);

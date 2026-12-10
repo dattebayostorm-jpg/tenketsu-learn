@@ -233,6 +233,18 @@
               <p class="err" id="card-error" role="alert"></p>
             </form>
           </details>
+          <details class="add-card" id="notes-box">
+            <summary data-i18n="notesTitle">+ Make cards from your notes</summary>
+            <p class="small muted" data-i18n="notesHint">Paste your notes or snap a photo. Key words become fill-in-the-blank cards.</p>
+            <textarea id="notes-text" rows="5" maxlength="6000" data-i18n-ph="notesPh" placeholder="Paste notes here…"></textarea>
+            <div class="inline wrap">
+              <label class="btn small ghost file-btn"><input type="file" id="notes-photo" accept="image/*" capture="environment" hidden><span data-i18n="notesPhoto">📷 Photo of notes</span></label>
+              <button class="btn small" id="notes-make" type="button" data-i18n="notesMake">Make cards</button>
+            </div>
+            <p class="small" id="notes-status" role="status"></p>
+            <ul class="cloze-list" id="notes-preview"></ul>
+            <button class="btn small primary" id="notes-add" type="button" hidden></button>
+          </details>
         </div>
       </div>
 
@@ -280,6 +292,22 @@
         <div class="card stat"><b id="s-freeze">0</b><span data-i18n="sFreeze">streak freezes</span></div>
       </div>
       <div class="card"><div class="card-head"><h3 data-i18n="badgesTitle">Badges</h3></div><div class="badges" id="badges"></div></div>
+      <div class="grid2">
+        <div class="card">
+          <div class="card-head"><h3 data-i18n="shareTitle">Share with a friend or parent</h3></div>
+          <p class="small muted" data-i18n="shareHint">Studying is easier when someone's watching. Send your week in one tap.</p>
+          <p class="share-preview" id="share-preview"></p>
+          <button class="btn primary" id="share-btn" type="button" data-i18n="shareBtn">Share my week</button>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3 data-i18n="remindTitle">Daily study reminder</h3></div>
+          <p class="small muted" data-i18n="remindHint">Adds a repeating reminder to your phone's calendar — it works even when the app is closed.</p>
+          <div class="inline">
+            <input type="time" id="remind-time" value="18:00" aria-label="Reminder time">
+            <button class="btn" id="remind-btn" type="button" data-i18n="remindBtn">Add to my calendar</button>
+          </div>
+        </div>
+      </div>
       <div class="card">
         <div class="card-head"><h3 data-i18n="dataTitle">Your data</h3></div>
         <p class="small muted" data-i18n="dataHint">Saved only in this browser. No account, no server.</p>
@@ -317,6 +345,16 @@
       <p data-i18n="howWasIt">Nice. How confident do you feel now?</p>
       <div class="conf" id="focus-conf">
         <button type="button" data-c="1">1</button><button type="button" data-c="2">2</button><button type="button" data-c="3">3</button><button type="button" data-c="4">4</button><button type="button" data-c="5">5</button>
+      </div>
+    </div>
+    <div id="focus-recall" class="recall" hidden>
+      <p class="recall-title" data-i18n="recallTitle">Before you go — what do you remember?</p>
+      <p class="small muted" id="recall-hint"></p>
+      <textarea id="recall-text" rows="4" maxlength="300" data-i18n-ph="recallPh" placeholder="e.g. Light bends when it enters glass…"></textarea>
+      <p class="err" id="recall-error" role="alert"></p>
+      <div class="inline center">
+        <button class="btn primary" id="recall-save" type="button" data-i18n="recallSave">Save as card</button>
+        <button class="btn ghost" id="recall-skip" type="button" data-i18n="recallSkip">Skip</button>
       </div>
     </div>
   </div>

@@ -1,7 +1,7 @@
 {
   "name": "Tenketsu Learn",
   "short_name": "T-Learn",
-  "description": "A study log for your week, your weak subject, and what to revise next.",
+  "description": "Tells you what to study next, times it, and turns it into revision. Works offline.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -19,6 +19,24 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Start studying",
+      "short_name": "Study now",
+      "url": "./?start=1",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Quick log",
+      "short_name": "Log",
+      "url": "./#log"
     }
   ]
 }
