@@ -309,7 +309,15 @@
     resetPlan();
   }
 
-  window.TenketsuYear = { afterSession: afterSession, seedFromProfile: seedFromProfile, reset: resetPlan };
+  // Every subject the student has, with its chapters (their own list, else the suggested one). Used by the coach.
+  function knownChapters() {
+    return subjects().map(function (sub) {
+      var own = sylFor(sub).map(function (c) { return c.n; });
+      return { subject: sub, chapters: own.length ? own : suggest(sub) };
+    });
+  }
+
+  window.TenketsuYear = { afterSession: afterSession, seedFromProfile: seedFromProfile, reset: resetPlan, knownChapters: knownChapters };
   app().onRender(function () { renderToday(); renderYear(); });
   renderToday(); renderYear();
 })();

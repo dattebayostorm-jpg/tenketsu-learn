@@ -75,7 +75,8 @@
 
   // Keep the first line, at most 3 whole sentences, and drop a half sentence the length cap cut off.
   function tidy(s) {
-    s = String(s || "").split("\n")[0].trim();
+    s = String(s || "").split("\n")[0].trim()
+      .replace(/\b(exam|test)(s?)( is)? in (\d+) (minutes?|hours?)\b/gi, "$1$2$3 in $4 days");   // the small model mixes up units
     var sentences = s.match(/[^.!?।]+[.!?।]+/g);
     if (sentences && sentences.length) s = sentences.slice(0, 3).join("").trim();
     return s;
@@ -179,14 +180,32 @@
     }).then(function () { busy = false; $("ai-send").disabled = false; });
   }
 
-  // "physics optics" -> subject Physics, chapter Optics. Unknown words become the subject itself.
+  // Only real study questions reach the model: the text must name one of the student's subjects
+  // (or a common short name for one) or one of their chapters. Anything else gets a plain reply instead,
+  // so "hi bro" never turns into a made-up "Hi Bro" subject.
+  var GREETING = /^(hi+|hello|hey+|hlo|yo|sup|bro|bhai|namaste|namaskar|good (morning|evening|night|afternoon)|thanks?|thank you|ok(ay)?)\b/i;
   function readAsk(text) {
-    var d = app().snapshot();
-    var known = d.health.map(function (h) { return h.subject; });
-    var q = window.TenketsuSmart ? window.TenketsuSmart.parseQuick(text, new Date(), known) : {};
-    if (q.subject) return { subject: q.subject, chapter: q.topic || "" };
-    var words = text.trim().split(/\s+/);
-    return { subject: words.slice(0, 2).join(" ").replace(/\b\w/g, function (c) { return c.toUpperCase(); }), chapter: words.slice(2).join(" ") };
+    var clean = text.trim().replace(/\s+/g, " "), low = " " + clean.toLowerCase().replace(/[^a-z0-9ऀ-෿ ]+/g, " ") + " ";
+    var known = window.TenketsuYear ? window.TenketsuYear.knownChapters() : app().snapshot().health.map(function (h) { return { subject: h.subject, chapters: [] }; });
+    // 1. a chapter name anywhere in the text
+    for (var i = 0; i < known.length; i += 1) {
+      for (var j = 0; j < known[i].chapters.length; j += 1) {
+        var ch = known[i].chapters[j], name = ch.replace(/^[^:]+:\s*/, "").toLowerCase();
+        if (name.length >= 4 && low.indexOf(" " + name.replace(/[^a-z0-9ऀ-෿ ]+/g, " ").replace(/\s+/g, " ").trim() + " ") >= 0) return { subject: known[i].subject, chapter: ch };
+      }
+    }
+    // 2. a subject name (or alias like "maths", "bio", "sst") — then the rest is the chapter
+    var q = window.TenketsuSmart ? window.TenketsuSmart.parseQuick(clean, new Date(), known.map(function (k) { return k.subject; })) : {};
+    if (q.subject) {
+      var mine = known.filter(function (k) { return k.subject.toLowerCase() === q.subject.toLowerCase(); })[0];
+      var topic = q.topic || "", hit = "";
+      if (mine && topic) {
+        var tl = topic.toLowerCase();
+        mine.chapters.forEach(function (c) { if (!hit && tl.length >= 4 && c.toLowerCase().indexOf(tl) >= 0) hit = c; });
+      }
+      return { subject: mine ? mine.subject : q.subject, chapter: hit || (topic && !GREETING.test(topic) ? topic : "") };
+    }
+    return GREETING.test(clean) ? { greet: true } : null;
   }
 
   function say(who, text, raw) {
@@ -244,8 +263,14 @@
     if (!text) return;
     if (unsafe(text)) { say("me", text); say("bot", "That's one for a trusted adult, teacher or doctor. I can help you with how to study, though!"); input.value = ""; return; }
     var a = readAsk(text);
-    tipFor(a.subject, a.chapter);
     input.value = "";
+    if (!a || a.greet) {
+      say("me", text);
+      var subs = (window.TenketsuYear ? window.TenketsuYear.knownChapters() : []).map(function (k) { return k.subject; }).slice(0, 4);
+      say("bot", t(a ? "askGreet" : "askOff", { s: subs.length ? subs.join(", ") : "Maths, Science" }));
+      return;
+    }
+    tipFor(a.subject, a.chapter);
   }
 
   $("ai-wake").addEventListener("click", wake);
