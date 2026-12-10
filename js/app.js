@@ -26,6 +26,8 @@
     return { bank: v.bank > 0 ? Math.floor(v.bank) : 0, awarded: v.awarded > 0 ? Math.floor(v.awarded) : 0, bridged: Array.isArray(v.bridged) ? v.bridged : [] };
   })();
   var muted = read(store.KEYS.mute, false) === true;
+  // Set by the first-run setup (onboard.js): name, class, section, subjects, goal, exam, study time.
+  var profile = (function () { var v = read("tenketsu-profile-v1", null); return v && typeof v === "object" ? v : {}; })();
   i18n.setLang(read(store.KEYS.lang, "en"));
 
   var filter = { q: "", subject: "all", from: "", to: "" };
@@ -164,7 +166,8 @@
   function renderHome(streak, quests) {
     var now = today(), iso = todayIso(), hr = now.getHours();
     $("today-date").textContent = now.toLocaleDateString(i18n.dateLocale(), { weekday: "long", day: "numeric", month: "long" });
-    $("greet").textContent = t(hr < 5 ? "gNight" : hr < 12 ? "gMorning" : hr < 17 ? "gAfternoon" : hr < 22 ? "gEvening" : "gNight");
+    $("greet").textContent = t(hr < 5 ? "gNight" : hr < 12 ? "gMorning" : hr < 17 ? "gAfternoon" : hr < 22 ? "gEvening" : "gNight") +
+      (profile.name ? ", " + profile.name : "");
 
     $("streak-num").textContent = streak;
     $("streak-pill").classList.toggle("lit", streak > 0);
@@ -441,6 +444,9 @@
 
   function renderSubjectHelpers() {
     var opts = S.subjectOptions(entries);
+    (profile.subjects || []).forEach(function (sub) {
+      if (!opts.some(function (o) { return o.value === sub.toLowerCase(); })) opts.push({ value: sub.toLowerCase(), label: sub });
+    });
     $("subject-list").innerHTML = opts.map(function (o) { return '<option value="' + esc(o.label) + '">'; }).join("");
     $("subject-chips").innerHTML = opts.slice(0, 8).map(function (o) {
       return '<button type="button" class="chip" data-subject="' + esc(o.label) + '">' + esc(o.label) + "</button>";
@@ -813,6 +819,8 @@
   var BADGE_ICONS = { first: "🌱", streak3: "🔥", streak7: "⚡", fivehours: "⏳", confident: "💎", goal: "🎯", ten: "🏅", deep: "🧠" };
 
   function renderMe(streak) {
+    $("me-profile").textContent = [profile.name, profile.level, profile.stream, profile.section ? t("suSectionShort") + " " + profile.section : ""]
+      .filter(Boolean).join(" · ");
     lastStreak = streak;
     $("share-preview").textContent = entries.length ? shareText() : t("shareEmpty");
     $("share-btn").disabled = !entries.length;
@@ -868,13 +876,14 @@
     $("lang").value = i18n.current();
     if (!$("edit-id").value) $("save-btn").textContent = t("saveSession");
   }
-  $("lang").addEventListener("change", function () {
-    i18n.setLang(this.value);
+  function changeLang(code) {
+    i18n.setLang(code);
     save(store.KEYS.lang, i18n.current());
     applyLang();
     render();
     if (window.TenketsuAI) window.TenketsuAI.relabel();
-  });
+  }
+  $("lang").addEventListener("change", function () { changeLang(this.value); });
 
   /* ---------------- draw everything ---------------- */
   function render() {
@@ -889,7 +898,20 @@
   }
 
   // Bridge for ai.js: read-only numbers and a way to add cards.
+  function applyProfile(p) {
+    profile = p || {};
+    if (profile.goalHours) { goalHours = profile.goalHours; save(store.KEYS.goal, goalHours); }
+    if (profile.remindAt) $("remind-time").value = profile.remindAt;
+    userActed = true;
+    render();
+    show("home");
+    toast(t("suSaved"));
+  }
+  if (profile.remindAt) $("remind-time").value = profile.remindAt;
+
   window.TenketsuApp = {
+    applyProfile: applyProfile, setLang: changeLang,
+    startFocus: function (subject, topic, minutes) { openFocus(subject, topic, minutes); },
     snapshot: function () {
       var now = today(), weak = S.weakestSubject(entries), quiet = S.neglectedSubject(entries, now), next = smart.nextBest(entries, goalHours, now);
       var subjects = {};

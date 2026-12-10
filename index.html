@@ -285,7 +285,7 @@
 
     <!-- ======================= ME ======================= -->
     <section id="view-me" class="view" aria-labelledby="h-me">
-      <header class="top"><div><p class="eyebrow" data-i18n="meEyebrow">Progress</p><h1 id="h-me" data-i18n="meTitle">You</h1></div></header>
+      <header class="top"><div><p class="eyebrow" data-i18n="meEyebrow">Progress</p><h1 id="h-me" data-i18n="meTitle">You</h1><p class="small muted" id="me-profile"></p></div><button class="btn small ghost" id="edit-profile" type="button" data-i18n="editProfile">Edit my setup</button></header>
       <div class="grid3 stats-row">
         <div class="card stat"><b id="s-total">0</b><span data-i18n="sTotal">hours total</span></div>
         <div class="card stat"><b id="s-sessions">0</b><span data-i18n="sSessions">sessions</span></div>
@@ -359,6 +359,67 @@
     </div>
   </div>
 
+  <!-- First-run setup -->
+  <div class="setup" id="setup" hidden role="dialog" aria-modal="true" aria-labelledby="su-h0">
+    <div class="su-card">
+      <div class="su-top"><div class="su-dots" id="su-dots"></div><button class="link small" id="su-skip" type="button" data-i18n="suSkip">Skip</button></div>
+
+      <div class="su-step">
+        <div class="su-logo">◎</div>
+        <h2 id="su-h0" data-i18n="suWelcome">Welcome to Tenketsu Learn</h2>
+        <p class="muted" data-i18n="suWelcomeHint">Answer a few quick questions and the app sets itself up for you. Takes 30 seconds. Everything stays on this phone.</p>
+        <p class="small muted" data-i18n="suLangQ">Pick your language</p>
+        <div class="chipset center" id="su-langs">
+          <button type="button" class="chip" data-lang="en">English</button>
+          <button type="button" class="chip" data-lang="hi">हिन्दी</button>
+          <button type="button" class="chip" data-lang="te">తెలుగు</button>
+        </div>
+      </div>
+
+      <div class="su-step" hidden>
+        <h2 data-i18n="suAboutTitle">About you</h2>
+        <label class="su-field"><span data-i18n="suName">What should we call you? (optional)</span><input id="su-name" maxlength="30" autocomplete="given-name" data-i18n-ph="suNamePh" placeholder="First name or nickname"></label>
+        <label class="su-field"><span data-i18n="suLevel">Which class are you in?</span><select id="su-level"></select></label>
+        <label class="su-field" id="su-stream-row" hidden><span data-i18n="suStream">Your stream</span><select id="su-stream"></select></label>
+        <label class="su-field"><span data-i18n="suSection">Section (optional)</span><input id="su-section" maxlength="10" data-i18n-ph="suSectionPh" placeholder="e.g. A"></label>
+      </div>
+
+      <div class="su-step" hidden>
+        <h2 data-i18n="suSubjectsTitle">Your subjects</h2>
+        <p class="small muted" data-i18n="suSubjectsHint">Tap to pick the ones you study. Add any that are missing.</p>
+        <div class="chipset" id="su-subjects"></div>
+        <form class="inline" id="su-add-form"><input id="su-add" maxlength="40" data-i18n-ph="suAddPh" placeholder="Add a subject"><button class="btn small" type="submit" data-i18n="suAdd">Add</button></form>
+      </div>
+
+      <div class="su-step" hidden>
+        <h2 data-i18n="suGoalTitle">Your weekly goal</h2>
+        <div class="su-goal"><b id="su-goal-num">10</b><span data-i18n="suHoursWeek">hours a week</span></div>
+        <input type="range" id="su-goal" min="1" max="40" step="1" value="10" aria-label="Hours per week">
+        <p class="small muted" id="su-goal-hint"></p>
+        <label class="su-field"><span data-i18n="suExam">Next big exam (optional)</span><input type="date" id="su-exam"></label>
+      </div>
+
+      <div class="su-step" hidden>
+        <h2 data-i18n="suTimeTitle">When do you usually study?</h2>
+        <p class="small muted" data-i18n="suTimeHint">We'll remind you every day at this time through your phone's calendar — it works even when the app is closed.</p>
+        <input type="time" id="su-time" value="18:00" aria-label="Study time">
+        <button class="btn" id="su-remind" type="button" data-i18n="suRemind">Add daily reminder</button>
+      </div>
+
+      <div class="su-step" hidden>
+        <div class="su-logo">🎉</div>
+        <h2 id="su-done-title">You're all set!</h2>
+        <ul class="su-summary" id="su-summary"></ul>
+        <button class="btn primary big" id="su-go" type="button">Start my first session</button>
+        <button class="btn ghost" id="su-explore" type="button" data-i18n="suExplore">Look around first</button>
+        <button class="link small" id="su-sample" type="button" data-i18n="suSample">Just trying it out? Load a sample week</button>
+      </div>
+
+      <p class="err" id="su-error" role="alert"></p>
+      <div class="su-nav"><button class="btn ghost" id="su-back" type="button" data-i18n="suBack">Back</button><button class="btn primary" id="su-next" type="button">Next</button></div>
+    </div>
+  </div>
+
   <!-- Level up -->
   <div class="levelup" id="levelup" hidden><div><p class="eyebrow accent" data-i18n="levelUp">Level up!</p><b id="levelup-num">2</b><button class="btn primary" id="levelup-ok" data-i18n="nice">Let's go</button></div></div>
 
@@ -373,5 +434,6 @@
   <script src="js/smart.js" defer></script>
   <script src="js/app.js" defer></script>
   <script src="js/ai.js" defer></script>
+  <script src="js/onboard.js" defer></script>
 </body>
 </html>

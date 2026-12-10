@@ -403,3 +403,28 @@ textarea:focus { outline: none; border-color: var(--lime); box-shadow: 0 0 0 3px
 .share-preview { background: var(--card2); border-left: 3px solid var(--lime); border-radius: 10px; padding: 10px 12px; font-size: 14px; white-space: pre-wrap; }
 #notes-box { margin-top: 6px; }
 .focus.recalling > :not(#focus-recall):not(.x):not(.err) { display: none; }
+
+/* First-run setup */
+.setup { position: fixed; inset: 0; z-index: 80; background: radial-gradient(120% 80% at 50% 0%, #1a2244 0%, var(--ink) 60%); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.setup[hidden] { display: none; }
+.su-card { width: min(480px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 22px 22px 18px; display: grid; gap: 12px; box-shadow: 0 30px 80px rgba(0,0,0,.45); }
+.su-top { display: flex; justify-content: space-between; align-items: center; }
+.su-dots { display: flex; gap: 6px; }
+.su-dots i { width: 22px; height: 5px; border-radius: 9px; background: var(--card2); transition: background .3s; }
+.su-dots i.on { background: var(--lime); }
+.su-step { display: grid; gap: 12px; animation: rise .35s ease both; }
+.su-step h2 { margin: 0; font-family: "Space Grotesk", sans-serif; font-size: 26px; line-height: 1.15; }
+.su-step p { margin: 0; }
+.su-logo { font-size: 44px; color: var(--lime); line-height: 1; }
+.su-field { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.su-goal { display: flex; align-items: baseline; gap: 10px; }
+.su-goal b { font-family: "Space Grotesk", sans-serif; font-size: 64px; line-height: 1; color: var(--lime); }
+.su-step input[type=range] { width: 100%; accent-color: var(--lime); min-height: 0; padding: 0; border: 0; background: none; }
+.su-summary { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.su-summary li { background: var(--card2); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.su-nav { display: flex; justify-content: space-between; gap: 10px; }
+.su-nav .btn[hidden] { display: none; }
+.su-nav #su-next { margin-left: auto; min-width: 120px; }
+.btn.big { padding: 14px 18px; font-size: 16px; }
+.link { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 6px; }
+#edit-profile { align-self: flex-start; }
