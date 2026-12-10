@@ -238,23 +238,34 @@
 
       <div class="card chat">
         <div class="card-head"><h3 data-i18n="chatTitle">Ask the coach</h3><span class="tag" id="ai-mode">offline</span></div>
+        <p class="model-line"><span class="model-dot"></span><span data-i18n="tkModel">Tenketsu-Learn-125M · our own model</span></p>
         <div id="ai-wake-box">
-          <p class="small muted" data-i18n="wakeHint">Downloads a small AI model (Qwen2.5 0.5B, about 400 MB) into your browser once. After that it works offline. Totally optional — everything else works without it.</p>
+          <p class="small muted" data-i18n="wakeHint">Runs Tenketsu-Learn-125M, our own study-coach model.</p>
           <button class="btn primary" id="ai-wake" type="button" data-i18n="wake">Wake up the coach</button>
           <div class="bar" id="ai-progress" hidden><i id="ai-progress-fill"></i></div>
           <p class="small" id="ai-status" role="status"></p>
         </div>
         <div id="ai-box" hidden>
+          <div class="profile-row">
+            <label><span class="small muted" data-i18n="levelLabel">Your level</span><select id="ai-level"></select></label>
+            <label><span class="small muted" data-i18n="examLabel">Exam date (optional)</span><input type="date" id="ai-exam"></label>
+          </div>
           <div class="chipset">
+            <button type="button" class="chip hot" data-ai="tip" data-i18n="aiTip">Tip for my weakest</button>
             <button type="button" class="chip" data-ai="plan" data-i18n="aiPlan">Plan my week</button>
             <button type="button" class="chip" data-ai="quiz" data-i18n="aiQuiz">Quiz me</button>
             <button type="button" class="chip" data-ai="explain" data-i18n="aiExplain">Explain simply</button>
           </div>
           <ol class="log" id="ai-log" aria-live="polite"></ol>
           <form id="ai-form" class="inline">
-            <input id="ai-input" autocomplete="off" data-i18n-ph="aiPh" placeholder="Ask anything about studying…">
+            <input id="ai-input" autocomplete="off" maxlength="120" data-i18n-ph="aiPh" placeholder="Type a subject or chapter">
             <button class="btn primary" id="ai-send" type="submit" data-i18n="send">Send</button>
           </form>
+          <div class="big-box" id="big-box">
+            <p class="tiny muted" data-i18n="bigHint">Quizzes and explanations need a bigger general model.</p>
+            <button class="btn small" id="big-wake" type="button" data-i18n="bigWake">Add the big brain</button>
+            <p class="tiny" id="big-status" role="status"></p>
+          </div>
           <p class="tiny muted" data-i18n="aiNote">Small AI — it can make mistakes. Check facts with your textbook.</p>
         </div>
       </div>

@@ -21,3 +21,7 @@ VIDEO_SCRIPT.md
 CURSOR_LEARN.md
 .claude/
 video/
+CURSOR_REDESIGN.md
+
+# Local copy of the model for offline testing (the live app loads it from Hugging Face)
+models/

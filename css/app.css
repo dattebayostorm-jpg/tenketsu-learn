@@ -304,6 +304,7 @@ input[type="date"] { color-scheme: dark; }
 /* ---------- coach ---------- */
 .insights ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .insights li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; font-size: 14px; }
+.insights li.muted { display: block; }
 .insights li .ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--card2); font-size: 15px; }
 .flash {
   perspective: 900px; cursor: pointer; height: 150px; margin-bottom: 10px;
@@ -377,3 +378,14 @@ input[type="date"] { color-scheme: dark; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Coach: our own model line, level/exam row, big-brain box */
+.model-line { display: flex; align-items: center; gap: 8px; margin: -4px 0 10px; font-size: 12px; font-weight: 600; color: var(--violet); letter-spacing: .02em; }
+.model-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 0 4px rgba(167,139,250,.18); }
+.profile-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 4px; }
+.profile-row label { display: grid; gap: 4px; flex: 1 1 160px; }
+.chip.hot { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); }
+.chip.hot:hover { color: var(--lime-ink); filter: brightness(1.06); }
+.bubble .tip-src { display: block; margin-top: 6px; font-size: 11px; color: var(--violet); font-weight: 600; }
+.big-box { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.big-box.done { display: none; }

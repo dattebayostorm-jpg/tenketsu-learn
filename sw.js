@@ -1,10 +1,10 @@
 /* sw.js
    Makes Tenketsu Learn installable and usable offline after the first successful visit.
-   The optional study model is not cached. It is large, and the study log works without it.
+   The study model (Tenketsu-Learn-125M) is not cached here: Transformers.js keeps it in its own browser cache.
    Change CACHE when you ship new files so phones drop the old copy.
 */
 
-var CACHE = "tenketsu-static-v5";
+var CACHE = "tenketsu-static-v6";
 var LOCAL = [
   "./",
   "./index.html",
@@ -58,6 +58,7 @@ self.addEventListener("fetch", function (event) {
   var isChart = url.href.indexOf("chart.umd.min.js") !== -1;
   var isApp = url.origin === self.location.origin;
   if (!isApp && !isChart) return;
+  if (url.pathname.indexOf("/models/") !== -1) return;   // local model copy: let it stream straight through
 
   if (event.request.mode === "navigate") {
     event.respondWith(

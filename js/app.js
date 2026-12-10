@@ -775,7 +775,7 @@
       return {
         lang: i18n.current(), goalHours: goalHours, weekMinutes: S.weekMinutes(entries, now), subjects: subjects,
         weakest: weak ? weak.subject : null, quiet: quiet ? quiet.subject : null, next: next,
-        health: smart.subjectHealth(entries, now).map(function (h) { return { subject: h.subject, average: Number(h.average.toFixed(1)), trend: h.trend }; }),
+        health: smart.subjectHealth(entries, now).map(function (h) { return { subject: h.subject, average: Number(h.average.toFixed(1)), trend: h.trend, daysSince: h.daysSince }; }),
         topics: S.sortNewest(entries).slice(0, 12).map(function (e) { return { subject: e.subject, topic: e.topic, confidence: e.confidence }; })
       };
     },
