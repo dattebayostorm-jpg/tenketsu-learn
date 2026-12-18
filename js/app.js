@@ -906,6 +906,7 @@
     if (!goalHours) { goalHours = 10; save(store.KEYS.goal, goalHours); }
     save(store.KEYS.entries, entries);
     lastLevel = null; lastBadges = null;
+    if (window.TenketsuYear) window.TenketsuYear.reset();
     render();
     toast(t("sampleLoaded"));
     show("home");
@@ -915,6 +916,7 @@
     [store.KEYS.entries, store.KEYS.goal, store.KEYS.cards, store.KEYS.quests, store.KEYS.freeze, store.KEYS.timer].forEach(store.remove);
     entries = []; goalHours = null; cards = []; questState = { days: {} }; freezeState = { bank: 0, awarded: 0, bridged: [] };
     lastLevel = null; lastBadges = null;
+    if (window.TenketsuYear) window.TenketsuYear.reset();
     render();
     toast(t("resetDone"));
   });

@@ -80,7 +80,7 @@ Press **Me → Load sample week** (or "Just trying it out? Load a sample week" o
 | `js/ai.js` | Study tips from Tenketsu-Learn-125M, in the browser |
 | `js/syllabus-data.js` | Suggested chapter names, Class 1 to PhD |
 | `sw.js`, `manifest.webmanifest` | Offline use and installing it as an app |
-| `tests/` | Checks for the maths and the planner |
+| `tests/` | Checks for the maths, the planner and the six features in a real browser |
 
 ## Run it on this computer
 
@@ -93,7 +93,10 @@ Then open http://127.0.0.1:8765/. Run the checks:
 ```bash
 node tests/stats.test.js
 node tests/smart.test.js
+pip install playwright && python tests/ui_check.py
 ```
+
+The last one opens the app in Microsoft Edge and goes through all six features, on a laptop screen and a phone screen.
 
 ## Tools used
 

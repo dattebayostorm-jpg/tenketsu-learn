@@ -157,12 +157,22 @@
   function resetPlan() { write(K.plan, null); }
   function planToday() {
     var saved = read(K.plan, null), iso = todayIso();
-    if (saved && saved.date === iso && saved.blocks) return saved;
+    if (saved && saved.date === iso && saved.blocks && (saved.sig === entriesSig() || planStarted(saved))) return saved;
     var snap = app().snapshot();
     var plan = smart.dailyPlan({ entries: app().entries(), subjects: profile().subjects || [], syllabus: syllabus, exams: exams,
       timetable: timetable, goalHours: snap.goalHours, today: new Date() });
+    plan.sig = entriesSig();
+    plan.had = {};
+    plan.blocks.forEach(function (b) { plan.had[b.subject] = minutesToday(b.subject); });
     if (plan.blocks.length) write(K.plan, plan);
     return plan;
+  }
+  // The plan follows the log: new sessions rebuild it, until the student has started working on it.
+  function entriesSig() {
+    return app().entries().map(function (e) { return [e.date, e.subject, e.topic, e.minutes, e.confidence].join("|"); }).join("\n");
+  }
+  function planStarted(plan) {
+    return plan.blocks.some(function (b) { return minutesToday(b.subject) > ((plan.had || {})[b.subject] || 0); });
   }
   function minutesToday(subject) {
     var iso = todayIso(), m = 0;

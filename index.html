@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css?v=12">
+  <link rel="stylesheet" href="css/app.css?v=13">
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="skip">Skip to content</a>
@@ -425,13 +425,14 @@
 
       <div class="su-step">
                 <h2 id="su-h0" data-i18n="suWelcome">Welcome to Tenketsu Learn</h2>
-        <p class="muted" data-i18n="suWelcomeHint">Answer a few quick questions and the app sets itself up for you. Takes 30 seconds. Everything stays on this phone.</p>
+        <p class="muted" data-i18n="suWelcomeHint">Answer a few quick questions and the app sets itself up for you. Takes 30 seconds. Everything stays on this device.</p>
         <p class="small muted" data-i18n="suLangQ">Pick your language</p>
         <div class="chipset center" id="su-langs">
           <button type="button" class="chip" data-lang="en">English</button>
           <button type="button" class="chip" data-lang="hi">हिन्दी</button>
           <button type="button" class="chip" data-lang="te">తెలుగు</button>
         </div>
+        <button class="link small" id="su-sample" type="button" data-i18n="suSample">Just trying it out? Load a sample week</button>
       </div>
 
       <div class="su-step" hidden>
@@ -469,7 +470,6 @@
         <ul class="su-summary" id="su-summary"></ul>
         <button class="btn primary big" id="su-go" type="button">Start my first session</button>
         <button class="btn ghost" id="su-explore" type="button" data-i18n="suExplore">Look around first</button>
-        <button class="link small" id="su-sample" type="button" data-i18n="suSample">Just trying it out? Load a sample week</button>
       </div>
 
       <p class="err" id="su-error" role="alert"></p>
@@ -484,15 +484,15 @@
   <canvas id="fx" aria-hidden="true"></canvas>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js" defer></script>
-  <script src="js/storage.js?v=12" defer></script>
-  <script src="js/stats.js?v=12" defer></script>
-  <script src="js/i18n.js?v=12" defer></script>
-  <script src="js/coach.js?v=12" defer></script>
-  <script src="js/smart.js?v=12" defer></script>
-  <script src="js/app.js?v=12" defer></script>
-  <script src="js/syllabus-data.js?v=12" defer></script>
-  <script src="js/ai.js?v=12" defer></script>
-  <script src="js/year.js?v=12" defer></script>
-  <script src="js/onboard.js?v=12" defer></script>
+  <script src="js/storage.js?v=13" defer></script>
+  <script src="js/stats.js?v=13" defer></script>
+  <script src="js/i18n.js?v=13" defer></script>
+  <script src="js/coach.js?v=13" defer></script>
+  <script src="js/smart.js?v=13" defer></script>
+  <script src="js/app.js?v=13" defer></script>
+  <script src="js/syllabus-data.js?v=13" defer></script>
+  <script src="js/ai.js?v=13" defer></script>
+  <script src="js/year.js?v=13" defer></script>
+  <script src="js/onboard.js?v=13" defer></script>
 </body>
 </html>
