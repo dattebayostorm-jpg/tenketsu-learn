@@ -107,6 +107,7 @@ The last one opens the app in Microsoft Edge and goes through all six features, 
 - [Chart.js 4.4.6](https://www.chartjs.org/) for the chart
 - [Tesseract.js 5.1.1](https://tesseract.projectnaptha.com/) to read photos of notes, only when that button is used
 - Google Fonts: Source Serif 4, IBM Plex Sans and IBM Plex Mono
+- For testing and the explanation video: [Playwright](https://playwright.dev/) (browser tests and screen recording), FFmpeg, and an AI voice (Microsoft Edge text-to-speech, through edge-tts) for the narration
 - The browser's `localStorage`, a service worker, WebAudio and the Web Share API
 
 No API keys. No passwords. No personal details.
